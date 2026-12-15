@@ -8,9 +8,11 @@ class EmployeeFormView extends StatefulWidget {
     super.key,
     required this.onSubmit,
     this.organizationRepository,
+    this.existing,
   });
   final Future<void> Function(NewEmployee) onSubmit;
   final OrganizationRepository? organizationRepository;
+  final EmployeeAccount? existing;
   @override
   State<EmployeeFormView> createState() => _EmployeeFormViewState();
 }
@@ -24,12 +26,14 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
   late final _organization =
       widget.organizationRepository ?? ApiOrganizationRepository();
   final _storeField = GlobalKey<FormFieldState<String>>();
+  final _regionField = GlobalKey<FormFieldState<String>>();
   OrganizationData? _directory;
   String? _region, _store;
   String _role = 'employee';
   bool _loadingOrganization = true;
   bool _busy = false, _obscure = true;
   String? _error;
+  bool get _editing => widget.existing != null;
   @override
   void dispose() {
     for (final c in [_name, _username, _password, _confirm]) {
@@ -45,6 +49,14 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
   @override
   void initState() {
     super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _name.text = existing.name;
+      _username.text = existing.username;
+      _role = existing.role;
+      _region = existing.regionId.isEmpty ? null : existing.regionId;
+      _store = existing.storeId.isEmpty ? null : existing.storeId;
+    }
     _loadOrganization();
   }
 
@@ -59,12 +71,14 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
         setState(() {
           _directory = data;
           if (!data.regions.any((r) => r.id == _region)) _region = null;
+          _regionField.currentState?.didChange(_region);
           if (!data.stores.any(
             (s) => s.id == _store && s.regionId == _region,
           )) {
             _store = null;
             _storeField.currentState?.didChange(null);
           }
+          _storeField.currentState?.didChange(_store);
         });
       }
     } on EmployeeFailure catch (e) {
@@ -122,7 +136,7 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
     canPop: !_busy,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Thêm nhân viên'),
+        title: Text(_editing ? 'Sửa nhân viên' : 'Thêm nhân viên'),
         automaticallyImplyLeading: !_busy,
         actions: [
           IconButton(
@@ -143,8 +157,10 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Tạo tài khoản đăng nhập cho nhân viên. Bạn cung cấp tên đăng nhập và mật khẩu ban đầu cho nhân viên sau khi tạo.',
+                    Text(
+                      _editing
+                          ? 'Cập nhật thông tin và phân công. Mật khẩu hiện tại được giữ nguyên.'
+                          : 'Tạo tài khoản đăng nhập cho nhân viên. Bạn cung cấp tên đăng nhập và mật khẩu ban đầu cho nhân viên sau khi tạo.',
                     ),
                     const SizedBox(height: 20),
                     TextFormField(
@@ -207,28 +223,31 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                     ),
                     const SizedBox(height: 12),
                     if (_loadingOrganization) const LinearProgressIndicator(),
-                    DropdownButtonFormField<String>(
+                    KeyedSubtree(
                       key: const Key('employee-region'),
-                      initialValue: _region,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Khu vực'),
-                      items: (_directory?.regions ?? [])
-                          .map(
-                            (r) => DropdownMenuItem(
-                              value: r.id,
-                              child: Text(r.name),
-                            ),
-                          )
-                          .toList(),
-                      validator: (v) =>
-                          v == null ? 'Vui lòng chọn khu vực.' : null,
-                      onChanged: _busy || _loadingOrganization
-                          ? null
-                          : (value) => setState(() {
-                              _region = value;
-                              _store = null;
-                              _storeField.currentState?.didChange(null);
-                            }),
+                      child: DropdownButtonFormField<String>(
+                        key: _regionField,
+                        initialValue: _region,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Khu vực'),
+                        items: (_directory?.regions ?? [])
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r.id,
+                                child: Text(r.name),
+                              ),
+                            )
+                            .toList(),
+                        validator: (v) =>
+                            v == null ? 'Vui lòng chọn khu vực.' : null,
+                        onChanged: _busy || _loadingOrganization
+                            ? null
+                            : (value) => setState(() {
+                                _region = value;
+                                _store = null;
+                                _storeField.currentState?.didChange(null);
+                              }),
+                      ),
                     ),
                     if (!_loadingOrganization &&
                         (_directory?.regions.isEmpty ?? true))
@@ -284,47 +303,49 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    TextFormField(
-                      key: const Key('employee-password'),
-                      controller: _password,
-                      enabled: !_busy,
-                      obscureText: _obscure,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: 'Mật khẩu ban đầu',
-                        suffixIcon: IconButton(
-                          tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _obscure = !_obscure),
-                          icon: Icon(
-                            _obscure
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                    if (!_editing) ...[
+                      TextFormField(
+                        key: const Key('employee-password'),
+                        controller: _password,
+                        enabled: !_busy,
+                        obscureText: _obscure,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: InputDecoration(
+                          labelText: 'Mật khẩu ban đầu',
+                          suffixIcon: IconButton(
+                            tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
+                        validator: (v) =>
+                            (v?.length ?? 0) < 6 || (v?.length ?? 0) > 128
+                            ? 'Mật khẩu cần từ 6 đến 128 ký tự.'
+                            : null,
                       ),
-                      validator: (v) =>
-                          (v?.length ?? 0) < 6 || (v?.length ?? 0) > 128
-                          ? 'Mật khẩu cần từ 6 đến 128 ký tự.'
-                          : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      key: const Key('employee-confirm-password'),
-                      controller: _confirm,
-                      enabled: !_busy,
-                      obscureText: _obscure,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Nhập lại mật khẩu',
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: const Key('employee-confirm-password'),
+                        controller: _confirm,
+                        enabled: !_busy,
+                        obscureText: _obscure,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Nhập lại mật khẩu',
+                        ),
+                        validator: (v) => v != _password.text
+                            ? 'Mật khẩu nhập lại chưa khớp.'
+                            : null,
                       ),
-                      validator: (v) => v != _password.text
-                          ? 'Mật khẩu nhập lại chưa khớp.'
-                          : null,
-                    ),
+                    ],
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 16),
@@ -354,8 +375,10 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                           : const Icon(Icons.person_add_alt_1),
                       label: Text(
                         _busy
-                            ? 'Đang tạo tài khoản…'
-                            : 'Tạo tài khoản nhân viên',
+                            ? 'Đang lưu…'
+                            : (_editing
+                                  ? 'Lưu thay đổi'
+                                  : 'Tạo tài khoản nhân viên'),
                       ),
                     ),
                   ],

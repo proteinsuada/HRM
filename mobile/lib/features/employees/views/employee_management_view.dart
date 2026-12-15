@@ -168,6 +168,83 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
     }
   }
 
+  Future<void> _edit(EmployeeAccount employee) async {
+    if (_mutating || _session.current.value?.isAdmin != true) return;
+    final revision = _session.revision;
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EmployeeFormView(
+          existing: employee,
+          organizationRepository: widget.organizationRepository,
+          onSubmit: (draft) async {
+            if (_session.revision != revision ||
+                _session.current.value?.isAdmin != true) {
+              throw const EmployeeFailure(
+                'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.',
+              );
+            }
+            final updated = await _repository.update(employee.uid, draft);
+            if (mounted && _session.revision == revision) {
+              setState(() {
+                final index = _employees.indexWhere(
+                  (e) => e.uid == updated.uid,
+                );
+                if (index >= 0) _employees[index] = updated;
+              });
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _delete(EmployeeAccount employee) async {
+    if (_mutating || _session.current.value?.isAdmin != true) return;
+    final revision = _session.revision;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xóa tài khoản nhân viên?'),
+        content: Text(
+          'Xóa ${employee.name} (${employee.username})? Tài khoản sẽ không thể đăng nhập và thao tác này không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        confirmed != true ||
+        _session.revision != revision ||
+        _session.current.value?.isAdmin != true) {
+      return;
+    }
+    setState(() {
+      _mutating = true;
+      _error = null;
+    });
+    try {
+      await _repository.delete(employee.uid);
+      if (mounted && _session.revision == revision) {
+        setState(() => _employees.removeWhere((e) => e.uid == employee.uid));
+      }
+    } on EmployeeFailure catch (e) {
+      if (mounted && _session.revision == revision) {
+        setState(() => _error = e.message);
+      }
+    } finally {
+      if (mounted) setState(() => _mutating = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _employees
@@ -268,6 +345,29 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
                                       ? 'Đang hoạt động'
                                       : 'Đã khóa',
                                 ),
+                                if (_session.current.value?.isAdmin ==
+                                    true) ...[
+                                  TextButton.icon(
+                                    key: ValueKey(
+                                      'employee-edit-${employee.uid}',
+                                    ),
+                                    onPressed: _mutating
+                                        ? null
+                                        : () => _edit(employee),
+                                    icon: const Icon(Icons.edit_outlined),
+                                    label: const Text('Sửa'),
+                                  ),
+                                  TextButton.icon(
+                                    key: ValueKey(
+                                      'employee-delete-${employee.uid}',
+                                    ),
+                                    onPressed: _mutating
+                                        ? null
+                                        : () => _delete(employee),
+                                    icon: const Icon(Icons.delete_outline),
+                                    label: const Text('Xóa'),
+                                  ),
+                                ],
                                 if (_session.current.value?.isAdmin == true)
                                   TextButton.icon(
                                     key: Key('employee-status-${employee.uid}'),

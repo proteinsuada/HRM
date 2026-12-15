@@ -47,12 +47,67 @@ abstract class OrganizationRepository {
     String? regionId,
   );
   Future<void> assignStore(String storeId, String? regionId);
+  Future<void> updateRegion(String id, String code, String name);
+  Future<void> updateStore(
+    String id,
+    String code,
+    String name,
+    String address,
+    String? regionId,
+  );
+  Future<void> deleteRegion(String id);
+  Future<void> deleteStore(String id);
 }
 
 class ApiOrganizationRepository implements OrganizationRepository {
   ApiOrganizationRepository({HrmApiClient? api}) : _api = api ?? HrmApiClient();
   final HrmApiClient _api;
   void close() => _api.close();
+  @override
+  Future<void> updateRegion(String id, String code, String name) async {
+    await _api.request(
+      'PATCH',
+      '/api/admin/regions/${Uri.encodeComponent(id)}',
+      body: {'code': code, 'name': name},
+    );
+  }
+
+  @override
+  Future<void> updateStore(
+    String id,
+    String code,
+    String name,
+    String address,
+    String? regionId,
+  ) async {
+    await _api.request(
+      'PATCH',
+      '/api/admin/stores/${Uri.encodeComponent(id)}',
+      body: {
+        'code': code,
+        'name': name,
+        'address': address,
+        'region_id': regionId,
+      },
+    );
+  }
+
+  @override
+  Future<void> deleteRegion(String id) async {
+    await _api.request(
+      'DELETE',
+      '/api/admin/regions/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  @override
+  Future<void> deleteStore(String id) async {
+    await _api.request(
+      'DELETE',
+      '/api/admin/stores/${Uri.encodeComponent(id)}',
+    );
+  }
+
   @override
   Future<OrganizationData> load() async {
     final data = await _api.request('GET', '/api/organization');

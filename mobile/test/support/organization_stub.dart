@@ -1,6 +1,41 @@
 import 'package:hrm_mobile/features/organization/repositories/organization_repository.dart';
 
 class OrganizationStub implements OrganizationRepository {
+  @override
+  Future<void> updateRegion(String id, String code, String name) async {
+    final index = regions.indexWhere((r) => r.id == id);
+    regions[index] = SalesRegion(id: id, code: code, name: name);
+  }
+
+  @override
+  Future<void> updateStore(
+    String id,
+    String code,
+    String name,
+    String address,
+    String? regionId,
+  ) async {
+    final index = stores.indexWhere((s) => s.id == id);
+    stores[index] = SalesStore(
+      id: id,
+      code: code,
+      name: name,
+      address: address,
+      regionId: regionId,
+      regionName: regions.where((r) => r.id == regionId).firstOrNull?.name,
+    );
+  }
+
+  @override
+  Future<void> deleteRegion(String id) async {
+    regions.removeWhere((r) => r.id == id);
+  }
+
+  @override
+  Future<void> deleteStore(String id) async {
+    stores.removeWhere((s) => s.id == id);
+  }
+
   final regions = <SalesRegion>[
     const SalesRegion(id: 'south', code: 'SOUTH', name: 'Miền Nam'),
   ];

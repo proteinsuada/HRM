@@ -27,8 +27,12 @@ def api(monkeypatch):
         user = users[token]
         return {'uid': user.uid, **user.custom_claims}
     monkeypatch.setattr(auth, 'verify_id_token', verify)
-    monkeypatch.setattr(auth, 'get_user', lambda uid, **kwargs: users[uid])
-    monkeypatch.setattr(auth, 'list_users', lambda **kwargs: SimpleNamespace(users=list(users.values()), next_page_token=''))
+    def get_user(uid, **kwargs):
+        if uid not in users:
+            raise auth.UserNotFoundError('missing', None, None)
+        return users[uid]
+    monkeypatch.setattr(auth, 'get_user', get_user)
+    monkeypatch.setattr(auth, 'list_users', lambda **kwargs: SimpleNamespace(users=list(users.values()), next_page_token='', iterate_all=lambda: iter(list(users.values()))))
     def create(**kwargs):
         assert kwargs['disabled'] is True
         assert kwargs['password'] == ' 123456 '
@@ -39,10 +43,12 @@ def api(monkeypatch):
         users[uid].custom_claims = values
     monkeypatch.setattr(auth, 'set_custom_user_claims', Mock(side_effect=claims))
     def update(uid, **kwargs):
-        users[uid].disabled = kwargs['disabled']
+        for key in ('disabled', 'display_name', 'email', 'custom_claims'):
+            if key in kwargs:
+                setattr(users[uid], key, kwargs[key])
         return users[uid]
     monkeypatch.setattr(auth, 'update_user', Mock(side_effect=update))
-    monkeypatch.setattr(auth, 'delete_user', Mock())
+    monkeypatch.setattr(auth, 'delete_user', Mock(side_effect=lambda uid, **kwargs: users.pop(uid)))
     monkeypatch.setattr(auth, 'revoke_refresh_tokens', Mock())
     return TestClient(main.app), users
 

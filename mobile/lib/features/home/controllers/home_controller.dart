@@ -18,6 +18,7 @@ class HomeController extends GetxController {
   final data = Rxn<HomeData>();
   final isRecording = false.obs;
   final actionError = RxnString();
+  final kpiRevision = 0.obs;
   DemoScenario scenario = DemoScenario.populated;
   int _requestId = 0;
 

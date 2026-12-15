@@ -13,6 +13,7 @@ import '../features/auth/views/login_view.dart';
 import '../features/auth/views/change_password_view.dart';
 import '../features/employees/views/employee_management_view.dart';
 import '../features/organization/views/organization_view.dart';
+import '../features/kpi/views/kpi_view.dart';
 import '../core/access/access_service.dart';
 import '../core/access/permission_middleware.dart';
 import '../features/requests/views/create_request_view.dart';
@@ -44,6 +45,11 @@ class HrmApp extends StatelessWidget {
         ? AppRoutes.home
         : AppRoutes.login,
     getPages: [
+      GetPage(
+        name: AppRoutes.kpi,
+        page: () => const KpiView(),
+        middlewares: [PermissionMiddleware(AppPermission.viewKpi)],
+      ),
       GetPage(
         name: AppRoutes.changePassword,
         page: () => const ChangePasswordView(),

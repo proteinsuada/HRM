@@ -19,6 +19,7 @@ const account = EmployeeAccount(
   regionName: 'Miền Nam',
   location: 'Cửa hàng Quận 7',
   enabled: true,
+  storeId: 'q7',
 );
 const admin = UserSession(
   userId: 'admin-uid',
@@ -38,6 +39,30 @@ const admin = UserSession(
 );
 
 class EmployeesStub implements EmployeeRepository {
+  @override
+  Future<EmployeeAccount> update(String uid, NewEmployee employee) async {
+    final index = rows.indexWhere((r) => r.uid == uid);
+    final old = rows[index];
+    final updated = EmployeeAccount(
+      uid: uid,
+      username: employee.username,
+      name: employee.name,
+      regionId: employee.regionId,
+      regionName: old.regionName,
+      location: old.location,
+      role: employee.role,
+      storeId: employee.storeId ?? '',
+      enabled: old.enabled,
+    );
+    rows[index] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> delete(String uid) async {
+    rows.removeWhere((r) => r.uid == uid);
+  }
+
   final rows = <EmployeeAccount>[];
   bool failCreate = false;
   int creates = 0;
@@ -140,9 +165,14 @@ void main() {
     await expectLater(repository.list(), throwsA(isA<EmployeeFailure>()));
   });
 
-  Future<EmployeesStub> mount(WidgetTester tester, {bool fail = false}) async {
+  Future<EmployeesStub> mount(
+    WidgetTester tester, {
+    bool fail = false,
+    List<EmployeeAccount> initialRows = const [],
+  }) async {
     Get.put(SessionService(initial: admin, allowUserSwitch: false));
     final repository = EmployeesStub()..failCreate = fail;
+    repository.rows.addAll(initialRows);
     await tester.pumpWidget(
       GetMaterialApp(
         home: EmployeeManagementView(
@@ -253,6 +283,52 @@ void main() {
     expect(repository.lastCreated!.regionId, 'south');
     expect(repository.lastCreated!.storeId, isNull);
   });
+
+  testWidgets(
+    'Admin edits an employee without entering a password and confirms deletion',
+    (tester) async {
+      final repository = await mount(tester, initialRows: [account]);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('employee-edit-employee-1')),
+      );
+      await tester.tap(find.byKey(const ValueKey('employee-edit-employee-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sửa nhân viên'), findsOneWidget);
+      expect(find.byKey(const Key('employee-password')), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('employee-name')),
+        'Tên đã sửa',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('employee-create-submit')),
+      );
+      await tester.tap(find.byKey(const Key('employee-create-submit')));
+      await tester.pumpAndSettle();
+      expect(repository.rows.single.uid, 'employee-1');
+      expect(repository.rows.single.name, 'Tên đã sửa');
+      expect(repository.creates, 0);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('employee-delete-employee-1')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('employee-delete-employee-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      expect(repository.rows, hasLength(1));
+      await tester.tap(
+        find.byKey(const ValueKey('employee-delete-employee-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+      await tester.pumpAndSettle();
+      expect(repository.rows, isEmpty);
+      expect(find.text('Tên đã sửa'), findsNothing);
+    },
+  );
 
   testWidgets('Large text on narrow phone remains scrollable', (tester) async {
     tester.view.physicalSize = const Size(320, 640);

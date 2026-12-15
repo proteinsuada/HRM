@@ -8,10 +8,14 @@ class OrganizationFormView extends StatefulWidget {
     required this.regions,
     required this.repository,
     required this.directory,
+    this.region,
+    this.store,
   });
   final bool regions;
   final OrganizationRepository repository;
   final OrganizationData directory;
+  final SalesRegion? region;
+  final SalesStore? store;
   @override
   State<OrganizationFormView> createState() => _OrganizationFormViewState();
 }
@@ -23,6 +27,16 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
       _address = TextEditingController();
   String? _region, _error;
   bool _busy = false;
+  bool get _editing => widget.region != null || widget.store != null;
+  @override
+  void initState() {
+    super.initState();
+    _code.text = widget.region?.code ?? widget.store?.code ?? '';
+    _name.text = widget.region?.name ?? widget.store?.name ?? '';
+    _address.text = widget.store?.address ?? '';
+    _region = widget.store?.regionId;
+  }
+
   @override
   void dispose() {
     _code.dispose();
@@ -38,7 +52,21 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
       _error = null;
     });
     try {
-      if (widget.regions) {
+      if (widget.region != null) {
+        await widget.repository.updateRegion(
+          widget.region!.id,
+          _code.text.trim(),
+          _name.text.trim(),
+        );
+      } else if (widget.store != null) {
+        await widget.repository.updateStore(
+          widget.store!.id,
+          _code.text.trim(),
+          _name.text.trim(),
+          _address.text.trim(),
+          _region,
+        );
+      } else if (widget.regions) {
         await widget.repository.createRegion(
           _code.text.trim(),
           _name.text.trim(),
@@ -68,7 +96,11 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
     canPop: !_busy,
     child: Scaffold(
       appBar: AppBar(
-        title: Text(widget.regions ? 'Tạo khu vực' : 'Tạo điểm bán'),
+        title: Text(
+          _editing
+              ? (widget.regions ? 'Sửa khu vực' : 'Sửa điểm bán')
+              : (widget.regions ? 'Tạo khu vực' : 'Tạo điểm bán'),
+        ),
         automaticallyImplyLeading: !_busy,
       ),
       body: SafeArea(
@@ -85,7 +117,7 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
                     TextFormField(
                       key: const Key('organization-code'),
                       controller: _code,
-                      enabled: !_busy,
+                      enabled: !_busy && !_editing,
                       maxLength: 30,
                       decoration: InputDecoration(
                         labelText: widget.regions
@@ -141,7 +173,7 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
                             ),
                           ),
                         ],
-                        initialValue: '',
+                        initialValue: _region ?? '',
                         onChanged: _busy
                             ? null
                             : (v) => _region = v == '' ? null : v,

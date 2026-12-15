@@ -14,13 +14,14 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from .firebase import firebase_app
 from . import organization as org
+from . import kpi
 
 app = FastAPI(title='HRM Employee Administration')
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[v.strip() for v in os.getenv('HRM_CORS_ORIGINS', '').split(',') if v.strip()],
     allow_origin_regex=r'http://(localhost|127\.0\.0\.1)(:\d+)?',
-    allow_methods=['GET', 'POST', 'PATCH'], allow_headers=['Authorization', 'Content-Type'],
+    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'], allow_headers=['Authorization', 'Content-Type'],
 )
 logger = logging.getLogger('hrm.audit')
 bearer = HTTPBearer(auto_error=False)
@@ -75,11 +76,10 @@ def require_user(credential: Annotated[HTTPAuthorizationCredentials | None, Depe
     return SimpleNamespace(uid=user.uid, claims=claims)
 
 
-class CreateEmployee(BaseModel):
+class EmployeeDetails(BaseModel):
     model_config = ConfigDict(extra='forbid')
     username: str = Field(min_length=3, max_length=40, pattern=r'^[a-z0-9][a-z0-9._-]*$')
     name: str = Field(min_length=2, max_length=80)
-    password: SecretStr = Field(min_length=6, max_length=128)
     role: Literal['employee', 'regionalManager'] = 'employee'
     region_id: str = Field(min_length=1, max_length=40)
     store_id: str | None = Field(default=None, max_length=40)
@@ -100,6 +100,14 @@ class CreateEmployee(BaseModel):
         if value == 'admin':
             raise ValueError('Reserved username')
         return value
+
+
+class CreateEmployee(EmployeeDetails):
+    password: SecretStr = Field(min_length=6, max_length=128)
+
+
+class UpdateEmployee(EmployeeDetails):
+    pass
 
 
 class EmployeeStatus(BaseModel):
@@ -239,13 +247,138 @@ def create_store(body: StoreInput, admin: Annotated[str, Depends(require_admin)]
 @app.patch('/api/admin/stores/{store_id}/region')
 def assign_store_region(store_id: str, body: StoreRegion, admin: Annotated[str, Depends(require_admin)]):
     with org.database() as connection:
-        org.store(connection, store_id, for_update=True)
+        current = org.store(connection, store_id, for_update=True)
         if body.region_id:
             org.region(connection, body.region_id)
         elif connection.execute('SELECT 1 FROM assignments WHERE store_id = %s LIMIT 1', (store_id,)).fetchone():
             raise HTTPException(409, 'Điểm bán đang có nhân viên, không thể bỏ phân khu vực.')
+        if body.region_id != current['region_id']:
+            kpi.guard_store_move(connection, store_id)
         connection.execute('UPDATE stores SET region_id = %s WHERE id = %s', (body.region_id, store_id))
         return org.store(connection, store_id)
+
+
+@app.patch('/api/admin/regions/{region_id}')
+def update_region(region_id: str, body: RegionInput, admin: Annotated[str, Depends(require_admin)]):
+    with org.database() as connection:
+        current = org.region(connection, region_id)
+        if body.code.upper() != current['code'].upper():
+            raise HTTPException(409, 'Mã khu vực được giữ nguyên. Bạn có thể sửa tên khu vực.')
+        connection.execute('UPDATE regions SET name=%s WHERE id=%s', (body.name, region_id))
+        logger.info('region_updated actor=%s id=%s', admin, region_id)
+        return org.region(connection, region_id)
+
+
+@app.delete('/api/admin/regions/{region_id}')
+def delete_region(region_id: str, admin: Annotated[str, Depends(require_admin)]):
+    try:
+        with org.database() as connection:
+            if not connection.execute('DELETE FROM regions WHERE id=%s RETURNING id', (region_id,)).fetchone():
+                raise HTTPException(404, 'Không tìm thấy khu vực.')
+    except psycopg.errors.ForeignKeyViolation:
+        raise HTTPException(409, 'Khu vực còn điểm bán, quản lý phụ trách hoặc dữ liệu KPI nên chưa thể xóa.') from None
+    logger.info('region_deleted actor=%s id=%s', admin, region_id)
+    return {'deleted': True}
+
+
+@app.patch('/api/admin/stores/{store_id}')
+def update_store(store_id: str, body: StoreInput, admin: Annotated[str, Depends(require_admin)]):
+    with org.database() as connection:
+        current = org.store(connection, store_id, for_update=True)
+        if body.code.upper() != current['code'].upper():
+            raise HTTPException(409, 'Mã điểm bán được giữ nguyên.')
+        if body.region_id:
+            org.region(connection, body.region_id)
+        elif connection.execute('SELECT 1 FROM assignments WHERE store_id=%s LIMIT 1', (store_id,)).fetchone():
+            raise HTTPException(409, 'Điểm bán đang có nhân viên, không thể bỏ phân khu vực.')
+        if body.region_id != current['region_id']:
+            kpi.guard_store_move(connection, store_id)
+        connection.execute('UPDATE stores SET name=%s,address=%s,region_id=%s WHERE id=%s',
+                           (body.name, body.address, body.region_id, store_id))
+        logger.info('store_updated actor=%s id=%s', admin, store_id)
+        return org.store(connection, store_id)
+
+
+@app.delete('/api/admin/stores/{store_id}')
+def delete_store(store_id: str, admin: Annotated[str, Depends(require_admin)]):
+    try:
+        with org.database() as connection:
+            if not connection.execute('DELETE FROM stores WHERE id=%s RETURNING id', (store_id,)).fetchone():
+                raise HTTPException(404, 'Không tìm thấy điểm bán.')
+    except psycopg.errors.ForeignKeyViolation:
+        raise HTTPException(409, 'Điểm bán còn nhân viên hoặc dữ liệu KPI nên chưa thể xóa.') from None
+    logger.info('store_deleted actor=%s id=%s', admin, store_id)
+    return {'deleted': True}
+
+
+def managed_employee(uid, admin):
+    if uid == admin:
+        raise HTTPException(403, 'Không thể sửa hoặc xóa tài khoản quản trị đang đăng nhập.')
+    try:
+        user = auth.get_user(uid, app=firebase_app())
+    except (auth.UserNotFoundError, ValueError):
+        raise HTTPException(404, 'Không tìm thấy nhân viên.') from None
+    claims = user.custom_claims or {}
+    if claims.get('admin') is True or claims.get('role') not in ('employee', 'regionalManager'):
+        raise HTTPException(403, 'Chỉ được thay đổi tài khoản nhân viên hoặc quản lý khu vực.')
+    return user
+
+
+@app.patch('/api/admin/employees/{uid}')
+def update_employee(uid: str, body: UpdateEmployee, admin: Annotated[str, Depends(require_admin)]):
+    previous = None
+    attempted = False
+    try:
+        with org.database() as connection:
+            connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (uid,))
+            user = managed_employee(uid, admin)
+            old = org.effective_claims(uid, user.custom_claims or {})
+            if (body.role, body.region_id, body.store_id or '') != (old.get('role'), old.get('regionId', ''), old.get('storeId', '')):
+                kpi.guard_person_change(connection, uid)
+            previous = {'email': user.email, 'display_name': user.display_name,
+                        'custom_claims': dict(user.custom_claims or {})}
+            assignment = org.put_assignment(connection, uid, body.role, body.region_id, body.store_id)
+            claims = {**previous['custom_claims'],
+                      **{key: assignment[key] for key in ('role', 'regionId', 'storeId', 'managedRegionIds', 'orgAssigned')},
+                      'admin': False, 'active': previous['custom_claims'].get('active', True)}
+            attempted = True
+            try:
+                auth.update_user(uid, email=f'{body.username}@hrm-datn.internal', display_name=body.name,
+                                 custom_claims=claims, app=firebase_app())
+            except auth.EmailAlreadyExistsError:
+                attempted = False  # Firebase rejects this update atomically.
+                raise HTTPException(409, 'Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.') from None
+    except Exception:
+        if attempted and previous is not None:
+            try:
+                auth.update_user(uid, **previous, app=firebase_app())
+            except exceptions.FirebaseError:
+                logger.error('employee_update_restore_failed uid=%s', uid)
+                # Keep a partially restored identity from using stale permissions.
+                auth.update_user(uid, disabled=True, app=firebase_app())
+        raise
+    logger.info('employee_updated actor=%s uid=%s', admin, uid)
+    return employee_record(auth.get_user(uid, app=firebase_app()))
+
+
+@app.delete('/api/admin/employees/{uid}')
+def delete_employee(uid: str, admin: Annotated[str, Depends(require_admin)]):
+    with org.database() as connection:
+        connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (uid,))
+        kpi.guard_person_change(connection, uid)
+        try:
+            managed_employee(uid, admin)
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
+            # An interrupted earlier deletion can safely finish removing its assignment.
+            if not connection.execute('SELECT 1 FROM assignments WHERE uid=%s', (uid,)).fetchone():
+                raise
+        else:
+            auth.delete_user(uid, app=firebase_app())
+        connection.execute('DELETE FROM assignments WHERE uid=%s', (uid,))
+    logger.info('employee_deleted actor=%s uid=%s', admin, uid)
+    return {'deleted': True}
 
 
 @app.get('/api/employees')
@@ -260,3 +393,6 @@ def scoped_employees(user: Annotated[SimpleNamespace, Depends(require_user)],
     if claims.get('role') == 'regionalManager':
         result['employees'] = [e for e in result['employees'] if e['region_id'] in claims.get('managedRegionIds', [])]
     return result
+
+
+app.include_router(kpi.router_for(require_user))

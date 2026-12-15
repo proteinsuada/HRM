@@ -126,6 +126,69 @@ class _OrganizationViewState extends State<OrganizationView> {
     }
   }
 
+  Future<void> _edit({SalesRegion? region, SalesStore? store}) async {
+    if (!_admin || _busy || _data == null) return;
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrganizationFormView(
+          regions: region != null,
+          region: region,
+          store: store,
+          repository: _repository,
+          directory: _data!,
+        ),
+      ),
+    );
+    if (mounted && saved == true) await _load();
+  }
+
+  Future<void> _delete(String id, String name, {required bool region}) async {
+    if (!_admin || _busy) return;
+    final revision = _session.revision;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(region ? 'Xóa khu vực?' : 'Xóa điểm bán?'),
+        content: Text('Xóa “$name”? Thao tác này không thể hoàn tác.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        confirmed != true ||
+        !_admin ||
+        revision != _session.revision) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (region) {
+        await _repository.deleteRegion(id);
+      } else {
+        await _repository.deleteStore(id);
+      }
+      if (mounted && revision == _session.revision) await _load();
+    } on ApiFailure catch (e) {
+      if (mounted && revision == _session.revision) {
+        setState(() => _error = e.message);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _addToRegion(SalesRegion region) async {
     final stores = _data!.stores.where((s) => s.regionId != region.id).toList();
     final selected = await showDialog<SalesStore>(
@@ -209,12 +272,17 @@ class _OrganizationViewState extends State<OrganizationView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '${r.code} • ${r.name}',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              '${_data!.stores.where((s) => s.regionId == r.id).length} điểm bán',
+                            _OrganizationCardHeader(
+                              title: '${r.code} • ${r.name}',
+                              subtitle:
+                                  '${_data!.stores.where((s) => s.regionId == r.id).length} điểm bán',
+                              showActions: _admin,
+                              editKey: ValueKey('region-edit-${r.id}'),
+                              deleteKey: ValueKey('region-delete-${r.id}'),
+                              onEdit: _busy ? null : () => _edit(region: r),
+                              onDelete: _busy
+                                  ? null
+                                  : () => _delete(r.id, r.name, region: true),
                             ),
                             for (final s in _data!.stores.where(
                               (s) => s.regionId == r.id,
@@ -249,11 +317,17 @@ class _OrganizationViewState extends State<OrganizationView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '${s.code} • ${s.name}',
-                              style: Theme.of(context).textTheme.titleMedium,
+                            _OrganizationCardHeader(
+                              title: '${s.code} • ${s.name}',
+                              subtitle: s.address,
+                              showActions: _admin,
+                              editKey: ValueKey('store-edit-${s.id}'),
+                              deleteKey: ValueKey('store-delete-${s.id}'),
+                              onEdit: _busy ? null : () => _edit(store: s),
+                              onDelete: _busy
+                                  ? null
+                                  : () => _delete(s.id, s.name, region: false),
                             ),
-                            Text(s.address),
                             Text(
                               'Khu vực: ${s.regionName ?? 'Chưa phân khu vực'}',
                             ),
@@ -300,5 +374,56 @@ class _OrganizationViewState extends State<OrganizationView> {
         ),
       ),
     ),
+  );
+}
+
+class _OrganizationCardHeader extends StatelessWidget {
+  const _OrganizationCardHeader({
+    required this.title,
+    required this.subtitle,
+    required this.showActions,
+    required this.editKey,
+    required this.deleteKey,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final String title, subtitle;
+  final bool showActions;
+  final Key editKey, deleteKey;
+  final VoidCallback? onEdit, onDelete;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 2),
+            Text(subtitle),
+          ],
+        ),
+      ),
+      if (showActions) ...[
+        const SizedBox(width: 8),
+        IconButton(
+          key: editKey,
+          tooltip: 'Sửa',
+          onPressed: onEdit,
+          icon: const Icon(Icons.edit_outlined, size: 20),
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        IconButton(
+          key: deleteKey,
+          tooltip: 'Xóa',
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline, size: 20),
+          color: Theme.of(context).colorScheme.error,
+        ),
+      ],
+    ],
   );
 }

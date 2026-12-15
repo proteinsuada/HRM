@@ -64,6 +64,8 @@ abstract class EmployeeRepository {
   Future<EmployeePage> list({String? pageToken});
   Future<EmployeeAccount> create(NewEmployee employee);
   Future<EmployeeAccount> setEnabled(String uid, bool enabled);
+  Future<EmployeeAccount> update(String uid, NewEmployee employee);
+  Future<void> delete(String uid);
 }
 
 class ApiEmployeeRepository implements EmployeeRepository {
@@ -78,6 +80,26 @@ class ApiEmployeeRepository implements EmployeeRepository {
        );
   final HrmApiClient _api;
   void close() => _api.close();
+  @override
+  Future<EmployeeAccount> update(String uid, NewEmployee employee) async {
+    final body = employee.toJson()..remove('password');
+    return EmployeeAccount.fromJson(
+      await _api.request(
+        'PATCH',
+        '/api/admin/employees/${Uri.encodeComponent(uid)}',
+        body: body,
+      ),
+    );
+  }
+
+  @override
+  Future<void> delete(String uid) async {
+    await _api.request(
+      'DELETE',
+      '/api/admin/employees/${Uri.encodeComponent(uid)}',
+    );
+  }
+
   @override
   Future<EmployeePage> list({String? pageToken}) async {
     final data = await _api.request(

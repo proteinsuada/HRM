@@ -116,4 +116,69 @@ void main() {
       expect(find.byType(DropdownButton<String>), findsNothing);
     },
   );
+
+  testWidgets('Admin edits and deletes a region after confirmation', (
+    tester,
+  ) async {
+    final repository = OrganizationStub()..stores.clear();
+    await mount(tester, repository);
+    await tester.tap(find.byKey(const ValueKey('region-edit-south')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('organization-code')))
+          .enabled,
+      isFalse,
+    );
+    await tester.enterText(
+      find.byKey(const Key('organization-name')),
+      'Khu vực mới',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('organization-save')));
+    await tester.tap(find.byKey(const Key('organization-save')));
+    await tester.pumpAndSettle();
+    expect(repository.regions.single.id, 'south');
+    expect(find.text('SOUTH • Khu vực mới'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('region-delete-south')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(repository.regions, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('region-delete-south')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+    await tester.pumpAndSettle();
+    expect(repository.regions, isEmpty);
+  });
+
+  testWidgets('Admin edits store name and address then deletes the store', (
+    tester,
+  ) async {
+    final repository = OrganizationStub();
+    await mount(tester, repository, regions: false);
+    await tester.tap(find.byKey(const ValueKey('store-edit-q7')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('organization-name')),
+      'Điểm bán đổi tên',
+    );
+    await tester.enterText(
+      find.byKey(const Key('organization-address')),
+      'Địa chỉ đổi',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('organization-save')));
+    await tester.tap(find.byKey(const Key('organization-save')));
+    await tester.pumpAndSettle();
+    expect(repository.stores.single.id, 'q7');
+    expect(find.text('Địa chỉ đổi'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('store-delete-q7')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xóa'));
+    await tester.pumpAndSettle();
+    expect(repository.stores, isEmpty);
+  });
 }

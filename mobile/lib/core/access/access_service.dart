@@ -48,7 +48,11 @@ class AccessService extends GetxService {
       AppPermission.viewSchedule: AccessScope.self,
       AppPermission.viewPayroll: AccessScope.self,
       AppPermission.viewTraining: AccessScope.self,
-      AppPermission.viewKpi: AccessScope.self,
+      AppPermission.viewKpi: role == UserRole.director
+          ? AccessScope.all
+          : role == UserRole.regionalManager
+          ? AccessScope.region
+          : AccessScope.self,
       AppPermission.viewTimesheets: role == UserRole.director
           ? AccessScope.all
           : role == UserRole.regionalManager

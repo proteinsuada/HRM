@@ -14,6 +14,7 @@ import 'home_sheets.dart';
 import 'widgets/attendance_card.dart';
 import 'widgets/feature_grid.dart';
 import 'widgets/kpi_card.dart';
+import '../../kpi/views/live_kpi_card.dart';
 import 'widgets/task_list.dart';
 
 class HomeView extends GetView<HomeController> {
@@ -123,7 +124,7 @@ class HomeView extends GetView<HomeController> {
     Get.toNamed(AppRoutes.createRequest);
   }
 
-  void _openFeature(BuildContext context, FeatureItem item) {
+  Future<void> _openFeature(BuildContext context, FeatureItem item) async {
     if (item.permission != null && !controller.access.can(item.permission!)) {
       Get.toNamed(AppRoutes.accessDenied);
       return;
@@ -144,6 +145,13 @@ class HomeView extends GetView<HomeController> {
       return;
     }
     switch (item.feature) {
+      case HomeFeature.kpi:
+        if (controller.session.allowUserSwitch) {
+          HomeSheets.detail(context, item);
+        } else {
+          await Get.toNamed(AppRoutes.kpi);
+          if (!controller.isClosed) controller.kpiRevision.value++;
+        }
       case HomeFeature.schedule:
         Get.toNamed(AppRoutes.schedule);
       case HomeFeature.approvals:
@@ -295,13 +303,28 @@ class HomeView extends GetView<HomeController> {
           onSelected: (item) => _openFeature(context, item),
         ),
         const SizedBox(height: 24),
-        KpiCard(
-          data: data,
-          onDetails: () => _openFeature(
-            context,
-            data.features.firstWhere((item) => item.feature == HomeFeature.kpi),
+        if (controller.session.allowUserSwitch)
+          KpiCard(
+            data: data,
+            onDetails: () => _openFeature(
+              context,
+              data.features.firstWhere(
+                (item) => item.feature == HomeFeature.kpi,
+              ),
+            ),
           ),
-        ),
+        if (!controller.session.allowUserSwitch)
+          LiveKpiCard(
+            key: ValueKey(
+              'kpi-${controller.session.current.value?.userId}-${controller.kpiRevision.value}',
+            ),
+            onDetails: () => _openFeature(
+              context,
+              data.features.firstWhere(
+                (item) => item.feature == HomeFeature.kpi,
+              ),
+            ),
+          ),
         const SizedBox(height: 24),
         SectionHeading(
           title: 'Công việc hôm nay',

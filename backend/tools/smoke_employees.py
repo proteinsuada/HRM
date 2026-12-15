@@ -31,6 +31,7 @@ def main():
     tag = f'smoke_{int(time.time())}_{secrets.token_hex(2)}'
     password = secrets.token_urlsafe(18)
     uids, stores, regions = [], [], []
+    kpi_month = None
 
     def call(method, path, body=None, headers=None, status=200):
         result = requests.request(method, base + path, json=body, headers=headers or admin_headers, timeout=45)
@@ -61,6 +62,30 @@ def main():
         employee, employee_headers, draft = create_account('e', 'employee', regions[0], stores[0])
         _, manager_a, _ = create_account('ma', 'regionalManager', regions[0])
         _, manager_b, _ = create_account('mb', 'regionalManager', regions[1])
+        manager_a_uid, manager_b_uid = uids[1], uids[2]
+        with org.database() as connection:
+            for month in range(12, 0, -1):
+                candidate = f'2099-{month:02d}'
+                if not connection.execute('SELECT 1 FROM kpi_plans WHERE month=%s', (candidate+'-01',)).fetchone():
+                    kpi_month = candidate
+                    break
+        assert kpi_month is not None, 'No unused test month available'
+        def kpi_write(path, amount, actor=None, status=200):
+            return call('PATCH', '/api/kpi/'+path, {'month':kpi_month,'amount':amount}, headers=actor, status=status)
+        kpi_write('plan', 1000000)
+        kpi_write('managers/'+manager_a_uid, 700000)
+        kpi_write('managers/'+manager_b_uid, 200000)
+        kpi_write('employees/'+employee['uid'], 400000, manager_a)
+        assert call('GET', '/api/kpi?month='+kpi_month, headers=employee_headers)['total'] == 400000
+        kpi_write('managers/'+manager_b_uid, 400000, status=409)
+        kpi_write('managers/'+manager_a_uid, 399999, status=409)
+        kpi_write('employees/'+employee['uid'], 100000, manager_b, status=403)
+        assert call('GET', '/api/kpi?month='+kpi_month, headers=manager_a)['remaining'] == 300000
+        call('DELETE', '/api/admin/employees/'+employee['uid'], status=409)
+        kpi_write('employees/'+employee['uid'], 0, manager_a)
+        kpi_write('managers/'+manager_a_uid, 0)
+        kpi_write('managers/'+manager_b_uid, 0)
+        kpi_write('plan', 0)
         assert store_ids(employee_headers) == {stores[0]}
         assert store_ids(manager_a) == {stores[0]} and store_ids(manager_b) == set()
         call('POST', '/api/admin/employees', draft, status=409)
@@ -80,10 +105,50 @@ def main():
         assert login(f"{draft['username']}@hrm-datn.internal", password).status_code != 200
         call('PATCH', f"/api/admin/employees/{employee['uid']}/status", {'enabled': True})
         assert login(f"{draft['username']}@hrm-datn.internal", password).status_code == 200
-        print('PASS: organization, account creation, scoped access, store transfer, duplicate rejection and locking.')
+        call('DELETE', f'/api/admin/stores/{stores[0]}', status=409)
+        call('DELETE', f'/api/admin/regions/{regions[1]}', status=409)
+        call('PATCH', f'/api/admin/regions/{regions[1]}', {'code': regions[1], 'name': 'Khu vực đã sửa'})
+        store_update = call('PATCH', f'/api/admin/stores/{stores[0]}', {
+            'code': stores[0], 'name': 'Điểm bán đã sửa', 'address': 'Địa chỉ đã sửa', 'region_id': regions[1]})
+        assert store_update['name'] == 'Điểm bán đã sửa'
+        renamed_username = draft['username'] + '_edited'
+        renamed = call('PATCH', f"/api/admin/employees/{employee['uid']}", {
+            'username': renamed_username, 'name': 'Nhân viên đã sửa', 'role': 'employee',
+            'region_id': regions[1], 'store_id': stores[0]})
+        assert renamed['uid'] == employee['uid'] and renamed['name'] == 'Nhân viên đã sửa'
+        signed_in = login(f'{renamed_username}@hrm-datn.internal', password)
+        assert signed_in.status_code == 200, 'Password changed during profile edit'
+        edited_headers = {'Authorization': 'Bearer ' + signed_in.json()['idToken']}
+        promoted = call('PATCH', f"/api/admin/employees/{employee['uid']}", {
+            'username': renamed_username, 'name': 'Nhân viên đã sửa', 'role': 'regionalManager',
+            'region_id': regions[0], 'store_id': None})
+        assert promoted['role'] == 'regionalManager'
+        assert call('GET', '/api/me', headers=edited_headers)['role'] == 'regionalManager'
+        for uid in list(uids):
+            call('DELETE', f'/api/admin/employees/{uid}')
+            uids.remove(uid)
+        assert login(f'{renamed_username}@hrm-datn.internal', password).status_code != 200
+        call('GET', '/api/organization', headers=edited_headers, status=401)
+        for store_id in list(stores):
+            call('DELETE', f'/api/admin/stores/{store_id}')
+            stores.remove(store_id)
+        for region_id in list(regions):
+            call('DELETE', f'/api/admin/regions/{region_id}')
+            regions.remove(region_id)
+        print('PASS: CRUD, identity/password preservation, scoped access, monthly KPI allocation, budget limits and reference protection.')
     finally:
+        with org.database() as connection:
+            for uid in uids:
+                connection.execute('DELETE FROM kpi_employees WHERE employee_uid=%s OR manager_uid=%s', (uid, uid))
+            for uid in uids:
+                connection.execute('DELETE FROM kpi_managers WHERE manager_uid=%s', (uid,))
+            if kpi_month:
+                connection.execute('DELETE FROM kpi_plans WHERE month=%s AND NOT EXISTS (SELECT 1 FROM kpi_managers WHERE month=%s)', (kpi_month+'-01', kpi_month+'-01'))
         for uid in uids:
-            auth.delete_user(uid, app=firebase_app())
+            try:
+                auth.delete_user(uid, app=firebase_app())
+            except auth.UserNotFoundError:
+                pass
             org.remove_assignment(uid)
         with org.database() as connection:
             for store_id in stores:

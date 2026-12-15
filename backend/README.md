@@ -105,17 +105,37 @@ local startup script.
 | GET | `/api/admin/employees?page_token=...` | List provisioned employee accounts, 100 Firebase identities per page |
 | POST | `/api/admin/employees` | Create employee/manager identity and trusted claims |
 | PATCH | `/api/admin/employees/{uid}/status` | Lock or unlock an employee |
+| PATCH | `/api/admin/employees/{uid}` | Edit name, username, role and assignment while preserving UID/password |
+| DELETE | `/api/admin/employees/{uid}` | Delete the employee's Firebase identity and assignment |
 | GET | `/api/organization` | Read regions and stores within the user's scope |
 | POST | `/api/admin/regions` | Create a region |
+| PATCH / DELETE | `/api/admin/regions/{id}` | Edit region name or delete an unreferenced region |
 | POST | `/api/admin/stores` | Create a store, optionally assigned to a region |
+| PATCH / DELETE | `/api/admin/stores/{id}` | Edit store details or delete an unreferenced store |
 | PATCH | `/api/admin/stores/{id}/region` | Assign or transfer a store to a region |
 | GET | `/api/employees` | Read accounts within admin/manager scope |
 | GET | `/api/me` | Resolve current region/store assignment |
+| GET | `/api/kpi?month=YYYY-MM` | Read monthly KPI within the user's scope |
+| PATCH | `/api/kpi/plan` | Director sets monthly company total |
+| PATCH | `/api/kpi/managers/{uid}` | Director allocates a manager's budget |
+| PATCH | `/api/kpi/employees/{uid}` | Manager assigns an employee target in their region |
 
 Account creation fields: `username`, `name`, `password`, `role` (`employee` or
 `regionalManager`), `region_id`, `store_id` (required for employees, null for managers).
 Region/store codes are unique and immutable; store membership can be changed.
 Status body: `{"enabled": false}` or `{"enabled": true}`.
+Employee edits use the creation fields except `password`, which is preserved.
+Editing can move an employee to a different store/region or change between
+employee and regional-manager roles. Region/store edits preserve immutable IDs
+and codes. Their current names and memberships are resolved from PostgreSQL.
+
+All edit/delete endpoints require admin permissions. The UI shows confirmation
+before deletion. Region deletion is blocked while stores or regional managers
+reference it; store deletion is blocked while employees reference it. Move
+assignments or delete dependent records first. Employee deletion removes the
+Firebase login and its PostgreSQL assignment; admin/self accounts are protected.
+Profile and assignment edits roll back PostgreSQL and restore the old Firebase
+profile if the update fails. No passwords are changed or returned by editing.
 Passwords are never included in responses or stored in an application database.
 Firebase rejects duplicate usernames, and accounts are created disabled until
 their trusted claims have been assigned. A provisioning failure rolls back the
@@ -135,6 +155,24 @@ screens still use the existing in-memory demo repositories.
 
 ## Checks
 
+Monthly sales KPI amounts are nonnegative whole VND, capped at 10^15. Writes
+accept `{"month":"2026-12","amount":100000000}`. A director can set a monthly
+total and allocate arbitrary amounts to active regional managers. Each manager
+allocates only their own budget to employees at stores in their region.
+Unallocated remainder is allowed. Setting an allocation to zero recalls it.
+Parent totals cannot fall below existing child allocations, and the sum of
+allocations cannot exceed its parent budget. Month-level transaction locks
+protect these limits during concurrent requests.
+
+Employees see only their own targets and their sources. If multiple managers
+in the same region allocate to one employee, that employee sees the sum while
+each manager sees only their own contribution. Months are independent.
+KPI snapshots preserve recipient/store labels. Current/future KPI must be
+recalled before deleting a recipient or changing their role/placement, and
+before moving a store with employee KPI to another region. Historical KPI
+references also prevent deletion of regions/stores. The app manages targets;
+actual sales recording and completion percentages are separate business data.
+
 ```powershell
 .venv/Scripts/python.exe tools/local_postgres.py --purpose test
 .venv/Scripts/python.exe -m pytest -q
@@ -149,5 +187,6 @@ data. Add migrations with `python -m alembic revision -m "describe change"`.
 `tools/smoke_employees.py` exercises the local API against the real Firebase
 project using `HRM_ADMIN_PASSWORD` from the environment. It creates temporary
 regions, stores and employee/manager accounts; checks assignment, store transfers,
-login, scope and locking; and removes only that test data in `finally`.
+login, edit/delete, reference protection, scope and locking; and removes only
+that test data in `finally`.
 The initial administrator bootstrap is documented in `tools/README.md`.
