@@ -1,4 +1,4 @@
-﻿name: hrm_mobile
+name: hrm_mobile
 description: 'HRM demo dành cho nhân viên bán hàng điện máy.'
 publish_to: 'none'
 version: 1.0.0+1
@@ -7,11 +7,17 @@ environment:
   sdk: ^3.10.1
 
 dependencies:
+  cupertino_icons: ^1.0.9
+  firebase_auth: ^7.0.1
+  firebase_core: ^5.1.0
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
   get: ^4.7.3
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

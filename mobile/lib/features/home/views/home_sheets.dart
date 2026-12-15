@@ -8,6 +8,7 @@ import '../models/home_data.dart';
 import 'widgets/attendance_card.dart';
 import 'widgets/feature_style.dart';
 import '../../../core/access/user_session.dart';
+import '../../../app/app_routes.dart';
 
 abstract final class HomeSheets {
   static Future<void> _show(BuildContext context, String title, Widget child) =>
@@ -113,22 +114,68 @@ abstract final class HomeSheets {
 
   static Future<void> profile(BuildContext context, HomeController controller) {
     final data = controller.data.value!;
-    return detail(
+    return _show(
       context,
-      FeatureItem(
-        HomeFeature.profile,
-        'Hồ sơ của bạn',
-        data.role,
-        details: [
-          'Nhân viên demo: ${data.employeeName}',
-          'Khu vực: ${controller.session.current.value.regionName}',
-          'Lịch làm việc: ${controller.session.current.value.schedule.label}',
-          data.store,
-          'Ngôn ngữ: Tiếng Việt',
-          'Thông tin giả lập • Không kết nối backend',
+      'Hồ sơ của bạn',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(data.role, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 16),
+          Text('Nhân viên demo: ${data.employeeName}'),
+          Text('Khu vực: ${controller.session.current.value!.regionName}'),
+          Text(
+            'Lịch làm việc: ${controller.session.current.value!.schedule.label}',
+          ),
+          Text(data.store),
+          const SizedBox(height: 8),
+          const Text('Ngôn ngữ: Tiếng Việt'),
+          const Divider(),
+          if (!controller.session.allowUserSwitch)
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.pop(context);
+                Get.toNamed(AppRoutes.changePassword);
+              },
+              icon: const Icon(Icons.password_rounded),
+              label: const Text('Đổi mật khẩu'),
+            ),
+          OutlinedButton.icon(
+            key: const Key('logout-action'),
+            onPressed: () => _confirmLogout(context, controller),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Đăng xuất'),
+          ),
         ],
       ),
     );
+  }
+
+  static Future<void> _confirmLogout(
+    BuildContext context,
+    HomeController controller,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Đăng xuất tài khoản?'),
+        content: const Text('Bạn sẽ quay lại màn hình đăng nhập.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      Navigator.pop(context);
+      controller.logout();
+    }
   }
 
   static Future<void> attendance(
@@ -239,25 +286,25 @@ abstract final class HomeSheets {
     Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Tài khoản demo', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Tài khoản hiện tại',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
-        for (final account in DemoAccounts.visible)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(account.role.label),
-            subtitle: Text('${account.name} • ${account.regionName}'),
-            trailing: Icon(
-              controller.session.current.value.userId == account.userId
-                  ? Icons.check_circle_rounded
-                  : Icons.chevron_right_rounded,
-            ),
-            onTap: controller.isRecording.value
-                ? null
-                : () {
-                    Navigator.pop(context);
-                    controller.session.switchUser(account);
-                  },
+        Text(controller.session.current.value!.role.label),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(
+            Icons.switch_account_outlined,
+            color: AppColors.primary,
           ),
+          title: const Text('Đổi tài khoản'),
+          subtitle: const Text('Đăng xuất và đăng nhập bằng tài khoản khác.'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: controller.isRecording.value
+              ? null
+              : () => _confirmLogout(context, controller),
+        ),
         const Divider(),
         const Text(
           'Dữ liệu giả lập dành cho việc xem và đánh giá giao diện. Chọn trạng thái muốn kiểm tra.',

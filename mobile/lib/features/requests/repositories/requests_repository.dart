@@ -58,7 +58,7 @@ class MockRequestsRepository implements RequestsRepository {
                   ownerId: request.ownerId,
                   regionId: request.regionId,
                 )
-              : request.ownerId == session.current.value.userId,
+              : request.ownerId == session.current.value!.userId,
         )
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -72,8 +72,31 @@ class MockRequestsRepository implements RequestsRepository {
     if (draft.endDate != null && draft.endDate!.isBefore(draft.date)) {
       throw const FormatException('Ngày kết thúc phải từ ngày bắt đầu trở đi.');
     }
-    if ((draft.kind == RequestKind.shiftRegistration ||
-            draft.kind == RequestKind.shiftChange) &&
+    if (draft.kind == RequestKind.shiftRegistration) {
+      if (draft.shiftDays.isEmpty) {
+        throw const FormatException(
+          'Thêm ít nhất một ngày đăng ký ca làm việc.',
+        );
+      }
+      final dates = <DateTime>{};
+      for (final day in draft.shiftDays) {
+        if (!dates.add(requestDay(day.date))) {
+          throw FormatException(
+            'Ngày ${requestDate(day.date)} bị trùng trong đơn.',
+          );
+        }
+        if (!shifts.any((shift) => shift.id == day.shiftId)) {
+          throw FormatException(
+            'Vui lòng chọn ca làm việc cho ngày ${requestDate(day.date)}.',
+          );
+        }
+      }
+    } else if (draft.shiftDays.isNotEmpty) {
+      throw const FormatException(
+        'Loại đơn này không hỗ trợ danh sách đăng ký ca.',
+      );
+    }
+    if (draft.kind == RequestKind.shiftChange &&
         !shifts.any((shift) => shift.id == draft.shiftId)) {
       throw const FormatException('Vui lòng chọn ca làm việc.');
     }
@@ -108,19 +131,20 @@ class MockRequestsRepository implements RequestsRepository {
   @override
   Future<EmployeeRequest> submit(RequestDraft draft) async {
     final revision = session.revision;
-    _validate(draft);
+    final captured = draft.snapshot();
+    _validate(captured);
     await Future<void>.delayed(delay);
     access.requireSameSession(revision);
-    _validate(draft);
-    final user = session.current.value;
+    _validate(captured);
+    final user = session.current.value!;
     final request = EmployeeRequest(
       id: 'DEMO-${++store.sequence}',
       ownerId: user.userId,
       ownerName: user.name,
       regionId: user.regionId,
       regionName: user.regionName,
-      type: RequestCatalog.type(draft.kind),
-      draft: draft,
+      type: RequestCatalog.type(captured.kind),
+      draft: captured,
       createdAt: store.clock(),
     );
     store.requests[request.id] = request;
@@ -157,7 +181,7 @@ class MockRequestsRepository implements RequestsRepository {
     }
     final result = request.reviewed(
       status: approve ? RequestStatus.approved : RequestStatus.rejected,
-      by: session.current.value.name,
+      by: session.current.value!.name,
       at: store.clock(),
       note: note.trim(),
     );

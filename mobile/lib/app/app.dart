@@ -5,6 +5,14 @@ import '../core/theme/app_theme.dart';
 import '../features/home/bindings/home_binding.dart';
 import '../features/home/views/home_view.dart';
 import 'app_routes.dart';
+import 'app_binding.dart';
+import '../core/access/auth_middleware.dart';
+import '../core/access/user_session.dart';
+import '../features/auth/bindings/login_binding.dart';
+import '../features/auth/views/login_view.dart';
+import '../features/auth/views/change_password_view.dart';
+import '../features/employees/views/employee_management_view.dart';
+import '../features/organization/views/organization_view.dart';
 import '../core/access/access_service.dart';
 import '../core/access/permission_middleware.dart';
 import '../features/requests/views/create_request_view.dart';
@@ -14,6 +22,10 @@ import '../features/requests/bindings/requests_binding.dart';
 import '../features/workspace/bindings/workspace_binding.dart';
 import '../features/workspace/models/workspace_module.dart';
 import '../features/workspace/views/workspace_view.dart';
+import '../features/schedule/bindings/schedule_binding.dart';
+import '../features/schedule/views/schedule_view.dart';
+import '../features/timesheets/bindings/timesheets_binding.dart';
+import '../features/timesheets/views/timesheets_view.dart';
 
 class HrmApp extends StatelessWidget {
   const HrmApp({super.key});
@@ -25,18 +37,45 @@ class HrmApp extends StatelessWidget {
     locale: const Locale('vi', 'VN'),
     supportedLocales: const [Locale('vi', 'VN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    initialBinding: HomeBinding(),
-    initialRoute: AppRoutes.home,
+    initialBinding: AppBinding(),
+    initialRoute:
+        Get.isRegistered<SessionService>() &&
+            Get.find<SessionService>().isAuthenticated
+        ? AppRoutes.home
+        : AppRoutes.login,
     getPages: [
-      GetPage(name: AppRoutes.home, page: () => const HomeView()),
+      GetPage(
+        name: AppRoutes.changePassword,
+        page: () => const ChangePasswordView(),
+        middlewares: [AuthMiddleware()],
+      ),
+      GetPage(
+        name: AppRoutes.login,
+        page: () => const LoginView(),
+        binding: LoginBinding(),
+        middlewares: [GuestMiddleware()],
+      ),
+      GetPage(
+        name: AppRoutes.home,
+        page: () => const HomeView(),
+        binding: HomeBinding(),
+        middlewares: [AuthMiddleware()],
+      ),
       GetPage(
         name: AppRoutes.accessDenied,
         page: () => const AccessDeniedView(),
+        middlewares: [AuthMiddleware()],
       ),
       GetPage(
         name: AppRoutes.createRequest,
         page: () => const CreateRequestView(),
         middlewares: [PermissionMiddleware(AppPermission.createRequests)],
+      ),
+      GetPage(
+        name: AppRoutes.schedule,
+        page: () => const ScheduleView(),
+        binding: ScheduleBinding(),
+        middlewares: [PermissionMiddleware(AppPermission.viewSchedule)],
       ),
       GetPage(
         name: AppRoutes.requestForm,
@@ -59,8 +98,20 @@ class HrmApp extends StatelessWidget {
       for (final module in WorkspaceModule.values)
         GetPage(
           name: module.route,
-          page: () => WorkspaceView(module: module),
-          binding: WorkspaceBinding(module),
+          page: () =>
+              !Get.find<SessionService>().allowUserSwitch &&
+                  (module == WorkspaceModule.regions ||
+                      module == WorkspaceModule.stores)
+              ? OrganizationView(regions: module == WorkspaceModule.regions)
+              : module == WorkspaceModule.employees &&
+                    !Get.find<SessionService>().allowUserSwitch
+              ? const EmployeeManagementView()
+              : module == WorkspaceModule.timesheets
+              ? const TimesheetsView()
+              : WorkspaceView(module: module),
+          binding: module == WorkspaceModule.timesheets
+              ? TimesheetsBinding()
+              : WorkspaceBinding(module),
           middlewares: [PermissionMiddleware(module.permission)],
         ),
     ],

@@ -5,10 +5,24 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
 import '../controllers/request_form_controller.dart';
 import '../models/employee_request.dart';
+import 'shift_registration_fields.dart';
 
-class RequestFormView extends GetView<RequestFormController> {
-  RequestFormView({super.key});
+class RequestFormView extends StatefulWidget {
+  const RequestFormView({super.key});
+  @override
+  State<RequestFormView> createState() => _RequestFormViewState();
+}
+
+class _RequestFormViewState extends State<RequestFormView> {
+  late final controller = Get.find<RequestFormController>();
   final _formKey = GlobalKey<FormState>();
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
 
   Future<void> _date(BuildContext context, {bool end = false}) async {
     final selected = await showDatePicker(
@@ -31,7 +45,7 @@ class RequestFormView extends GetView<RequestFormController> {
   Future<void> _time(BuildContext context, {required bool isIn}) async {
     final current =
         (isIn ? controller.inMinutes.value : controller.outMinutes.value) ??
-        (isIn ? 480 : 1020);
+        (isIn ? controller.initialInMinutes : controller.initialOutMinutes);
     final selected = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: current ~/ 60, minute: current % 60),
@@ -82,6 +96,7 @@ class RequestFormView extends GetView<RequestFormController> {
                   : Form(
                       key: _formKey,
                       child: ListView(
+                        key: const Key('request-form-scroll'),
                         padding: const EdgeInsets.all(20),
                         children: [
                           AppCard(
@@ -113,14 +128,19 @@ class RequestFormView extends GetView<RequestFormController> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _picker(
-                                  label: controller.needsEndDate
-                                      ? 'Ngày bắt đầu'
-                                      : 'Ngày làm việc',
-                                  value: requestDate(controller.date.value),
-                                  icon: Icons.calendar_today_outlined,
-                                  onTap: () => _date(context),
-                                ),
+                                if (controller.isShiftRegistration)
+                                  ShiftRegistrationFields(
+                                    controller: controller,
+                                  ),
+                                if (!controller.isShiftRegistration)
+                                  _picker(
+                                    label: controller.needsEndDate
+                                        ? 'Ngày bắt đầu'
+                                        : 'Ngày làm việc',
+                                    value: requestDate(controller.date.value),
+                                    icon: Icons.calendar_today_outlined,
+                                    onTap: () => _date(context),
+                                  ),
                                 if (controller.needsEndDate)
                                   _picker(
                                     label: 'Ngày kết thúc',
@@ -146,6 +166,7 @@ class RequestFormView extends GetView<RequestFormController> {
                                             value: shift.id,
                                             child: Text(
                                               shift.label,
+                                              maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
@@ -173,16 +194,26 @@ class RequestFormView extends GetView<RequestFormController> {
                                           items: const [
                                             DropdownMenuItem(
                                               value: CorrectionKind.checkIn,
-                                              child: Text('Quên check in'),
+                                              child: Text(
+                                                'Quên check in',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
                                             ),
                                             DropdownMenuItem(
                                               value: CorrectionKind.checkOut,
-                                              child: Text('Quên check out'),
+                                              child: Text(
+                                                'Quên check out',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
                                             ),
                                             DropdownMenuItem(
                                               value: CorrectionKind.both,
                                               child: Text(
-                                                'Quên cả check in và check out',
+                                                'Quên cả hai',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                               ),
                                             ),
                                           ],
@@ -223,12 +254,18 @@ class RequestFormView extends GetView<RequestFormController> {
                                     onTap: () => _time(context, isIn: false),
                                   ),
                                 Text(
-                                  'Địa điểm: ${controller.access.session.current.value.location}',
+                                  'Lịch hiện tại: ${controller.access.session.current.value!.schedule.label} • ${controller.access.session.current.value!.schedule.hours}',
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Địa điểm: ${controller.access.session.current.value!.location}',
                                 ),
                                 const SizedBox(height: 16),
                                 TextFormField(
                                   key: const Key('request-reason'),
-                                  controller: controller.reason,
+                                  controller: _reason,
+                                  onChanged: (value) =>
+                                      controller.reason = value,
                                   minLines: 3,
                                   maxLines: 6,
                                   maxLength: 500,
@@ -290,9 +327,11 @@ class RequestFormView extends GetView<RequestFormController> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            'Dữ liệu chỉ lưu trong phiên chạy. Việc duyệt đơn demo chưa áp dụng thay đổi vào lịch hoặc bảng công.',
-                            style: TextStyle(
+                          Text(
+                            controller.isShiftRegistration
+                                ? 'Dữ liệu chỉ lưu trong phiên chạy. Ca đã được duyệt sẽ hiển thị trong Lịch làm việc.'
+                                : 'Dữ liệu chỉ lưu trong phiên chạy. Việc duyệt đơn demo chưa áp dụng thay đổi vào lịch hoặc bảng công.',
+                            style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.muted,
                             ),

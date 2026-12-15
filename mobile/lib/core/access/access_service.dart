@@ -38,7 +38,9 @@ class AccessService extends GetxService {
   final bool allowSelfApproval;
 
   Map<AppPermission, AccessScope> get grants {
-    final role = session.current.value.role;
+    final user = session.current.value;
+    if (user == null) return const {};
+    final role = user.role;
     return {
       AppPermission.viewProfile: AccessScope.self,
       AppPermission.recordAttendance: AccessScope.self,
@@ -46,11 +48,7 @@ class AccessService extends GetxService {
       AppPermission.viewSchedule: AccessScope.self,
       AppPermission.viewPayroll: AccessScope.self,
       AppPermission.viewTraining: AccessScope.self,
-      AppPermission.viewKpi: role == UserRole.director
-          ? AccessScope.all
-          : role == UserRole.regionalManager
-          ? AccessScope.region
-          : AccessScope.self,
+      AppPermission.viewKpi: AccessScope.self,
       AppPermission.viewTimesheets: role == UserRole.director
           ? AccessScope.all
           : role == UserRole.regionalManager
@@ -63,13 +61,20 @@ class AccessService extends GetxService {
           : AccessScope.self,
       if (role == UserRole.employee)
         AppPermission.registerShifts: AccessScope.self,
+      if (role == UserRole.employee && !session.allowUserSwitch)
+        AppPermission.manageStores: AccessScope.self,
+      if (role == UserRole.regionalManager && !session.allowUserSwitch)
+        AppPermission.manageRegions: AccessScope.region,
       if (role != UserRole.employee) ...{
         AppPermission.manageStores: role == UserRole.director
             ? AccessScope.all
             : AccessScope.region,
-        AppPermission.manageEmployees: role == UserRole.director
-            ? AccessScope.all
-            : AccessScope.region,
+        if (user.isAdmin ||
+            session.allowUserSwitch ||
+            role == UserRole.regionalManager)
+          AppPermission.manageEmployees: role == UserRole.director
+              ? AccessScope.all
+              : AccessScope.region,
         AppPermission.assignShifts: role == UserRole.director
             ? AccessScope.all
             : AccessScope.region,
@@ -92,15 +97,15 @@ class AccessService extends GetxService {
     required String regionId,
   }) => switch (grants[permission]) {
     AccessScope.all => true,
-    AccessScope.region => session.current.value.managedRegionIds.contains(
+    AccessScope.region => session.current.value!.managedRegionIds.contains(
       regionId,
     ),
-    AccessScope.self => session.current.value.userId == ownerId,
+    AccessScope.self => session.current.value!.userId == ownerId,
     null => false,
   };
 
   bool canApprove({required String ownerId, required String regionId}) =>
-      (allowSelfApproval || ownerId != session.current.value.userId) &&
+      (allowSelfApproval || ownerId != session.current.value?.userId) &&
       allows(
         AppPermission.approveRequests,
         ownerId: ownerId,
@@ -112,7 +117,7 @@ class AccessService extends GetxService {
   }
 
   void requireSameSession(int revision) {
-    if (session.revision != revision) {
+    if (!session.isAuthenticated || session.revision != revision) {
       throw const AccessDenied(
         'Tài khoản demo đã thay đổi. Vui lòng thực hiện lại.',
       );

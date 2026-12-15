@@ -144,6 +144,8 @@ class HomeView extends GetView<HomeController> {
       return;
     }
     switch (item.feature) {
+      case HomeFeature.schedule:
+        Get.toNamed(AppRoutes.schedule);
       case HomeFeature.approvals:
         Get.toNamed(AppRoutes.approvals);
       case HomeFeature.requests:
@@ -278,7 +280,7 @@ class HomeView extends GetView<HomeController> {
         ),
         const SizedBox(height: 6),
         Text(
-          '${data.role} • ${controller.session.current.value.regionName}',
+          '${data.role} • ${controller.session.current.value!.regionName}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 24),

@@ -23,7 +23,7 @@ class WorkspaceController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _sessionWorker = ever<UserSession>(access.session.current, (_) => load());
+    _sessionWorker = ever<UserSession?>(access.session.current, (_) => load());
     load();
   }
 

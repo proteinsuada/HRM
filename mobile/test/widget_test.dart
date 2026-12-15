@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:hrm_mobile/features/auth/repositories/auth_repository.dart';
 import 'package:hrm_mobile/app/app.dart';
 import 'package:hrm_mobile/features/home/controllers/home_controller.dart';
 import 'package:hrm_mobile/features/home/models/home_data.dart';
@@ -13,9 +14,17 @@ import 'package:hrm_mobile/features/home/repositories/mock_home_repository.dart'
 import 'package:hrm_mobile/features/requests/views/create_request_view.dart';
 import 'package:hrm_mobile/core/access/user_session.dart';
 import 'package:hrm_mobile/core/demo/demo_store.dart';
+import 'package:hrm_mobile/app/app_routes.dart';
+import 'package:hrm_mobile/features/requests/controllers/request_form_controller.dart';
+import 'package:hrm_mobile/features/requests/models/employee_request.dart';
+import 'package:hrm_mobile/features/requests/repositories/requests_repository.dart';
+import 'package:hrm_mobile/features/workspace/models/workspace_module.dart';
 
 void main() {
-  setUp(() => Get.testMode = true);
+  setUp(() {
+    Get.testMode = true;
+    Get.put<AuthRepository>(MockAuthRepository());
+  });
   tearDown(() => Get.reset());
 
   Future<void> mount(
@@ -29,12 +38,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    final session = Get.put(SessionService());
-    Get.put(DemoStore(clock: () => DateTime(2026, 12, 15, 8, 0)));
+    final session = Get.put(SessionService(initial: DemoAccounts.employee));
+    final store = Get.put(DemoStore(clock: () => DateTime(2026, 12, 15, 8, 0)));
     Get.put<HomeRepository>(
       MockHomeRepository(
         clock: () => DateTime(2026, 12, 15, 8, 0),
         session: session,
+        store: store,
       ),
     );
     await tester.pumpWidget(
@@ -148,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'Thông tin cần có: ngày hoặc khoảng thời gian đăng ký, ca làm việc mong muốn, địa điểm làm việc và người duyệt.',
+        'Chọn ngày làm việc và ca tương ứng cho từng ngày. Các ngày không cần liên tiếp.',
       ),
       findsOneWidget,
     );
@@ -262,5 +272,121 @@ void main() {
     );
     await tester.pumpAndSettle();
     await capture('create-request');
+    await tester.ensureVisible(find.text('Đơn check in/out'));
+    await tester.tap(find.text('Đơn check in/out'));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(390, 1400);
+    await tester.pumpAndSettle();
+    await capture('request-form');
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.toNamed(
+      AppRoutes.requestForm,
+      arguments: RequestKind.shiftRegistration,
+    );
+    await tester.pumpAndSettle();
+    final registration = Get.find<RequestFormController>();
+    registration.updateShiftDay(0, shiftId: 'morning');
+    registration.addShiftDay(DateTime(2026, 12, 17));
+    registration.updateShiftDay(1, shiftId: 'afternoon');
+    await tester.pumpAndSettle();
+    await capture('shift-registration');
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.find<SessionService>().switchUser(DemoAccounts.manager);
+    await ready(tester);
+    await capture('manager-home');
+    tester.view.physicalSize = const Size(390, 844);
+    Get.toNamed(AppRoutes.approvals);
+    await ready(tester);
+    await capture('approvals');
+    await tester.tap(find.text('Đơn check in/out'));
+    await tester.pumpAndSettle();
+    await capture('review-request');
+    await tester.tap(find.byTooltip('Đóng'));
+    await tester.pumpAndSettle();
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.find<SessionService>().switchUser(DemoAccounts.director);
+    await ready(tester);
+    await capture('director-home');
+    final session = Get.find<SessionService>();
+    session.switchUser(DemoAccounts.employee);
+    await ready(tester);
+    final requests = Get.find<RequestsRepository>();
+    final registrationFuture = requests.submit(
+      RequestDraft(
+        kind: RequestKind.shiftRegistration,
+        date: DateTime(2026, 12, 15),
+        reason: 'Đăng ký lịch làm việc theo từng ngày trong tháng.',
+        shiftDays: [
+          ShiftRegistrationDay(
+            date: DateTime(2026, 12, 15),
+            shiftId: 'morning',
+          ),
+          ShiftRegistrationDay(
+            date: DateTime(2026, 12, 17),
+            shiftId: 'afternoon',
+          ),
+          ShiftRegistrationDay(
+            date: DateTime(2026, 12, 22),
+            shiftId: 'morning',
+          ),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    final registered = await registrationFuture;
+    session.switchUser(DemoAccounts.manager);
+    final reviewFuture = requests.review(registered.id, approve: true);
+    await tester.pump(const Duration(milliseconds: 700));
+    await reviewFuture;
+    session.switchUser(DemoAccounts.employee);
+    await ready(tester);
+    final pendingFuture = requests.submit(
+      RequestDraft(
+        kind: RequestKind.shiftRegistration,
+        date: DateTime(2026, 12, 26),
+        reason: 'Đề nghị đăng ký thêm ca chiều.',
+        shiftDays: [
+          ShiftRegistrationDay(
+            date: DateTime(2026, 12, 26),
+            shiftId: 'afternoon',
+          ),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await pendingFuture;
+    tester.view.physicalSize = const Size(390, 1100);
+    Get.toNamed(AppRoutes.schedule);
+    await ready(tester);
+    await capture('monthly-schedule');
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.toNamed(WorkspaceModule.timesheets.route);
+    await ready(tester);
+    await capture('timesheets');
+    await tester.scrollUntilVisible(
+      find.text('0,90 công'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('timesheets-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      maxScrolls: 40,
+    );
+    await tester.pumpAndSettle();
+    await capture('timesheets-details');
+    Get.back();
+    await tester.pumpAndSettle();
+    Get.find<HomeController>().logout();
+    tester.view.physicalSize = const Size(390, 1100);
+    await tester.pumpAndSettle();
+    await capture('login');
   });
 }

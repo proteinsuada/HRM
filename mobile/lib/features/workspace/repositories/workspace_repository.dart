@@ -2,6 +2,8 @@ import '../../../core/access/access_service.dart';
 import '../../../core/access/user_session.dart';
 import '../../../core/demo/demo_store.dart';
 import '../models/workspace_module.dart';
+import '../../timesheets/repositories/timesheets_repository.dart';
+import '../../timesheets/models/month_timesheet.dart';
 
 abstract class WorkspaceRepository {
   Future<List<WorkspaceRecord>> fetch(WorkspaceModule module);
@@ -26,6 +28,41 @@ class MockWorkspaceRepository implements WorkspaceRepository {
     access.require(module.permission);
     await Future<void>.delayed(delay);
     access.requireSameSession(revision);
+    if (module == WorkspaceModule.timesheets) {
+      final report = await MockTimesheetsRepository(
+        session,
+        access,
+        store,
+        delay: Duration.zero,
+      ).fetchMonth(store.clock());
+      return report.employees
+          .map((employee) {
+            final days = report.days.where(
+              (day) => day.employee.id == employee.id,
+            );
+            final credits = days.fold<int>(
+              0,
+              (sum, day) => sum + day.creditHundredths,
+            );
+            final user =
+                DemoAccounts.all
+                    .where((user) => user.userId == employee.id)
+                    .firstOrNull ??
+                session.current.value!;
+            return WorkspaceRecord(
+              id: employee.id,
+              ownerId: employee.id,
+              regionId: user.regionId,
+              title: employee.name,
+              subtitle: employee.regionName,
+              details: [
+                'Ngày làm việc: ${days.where((day) => day.worked).length}',
+                'Tổng số công: ${workCredits(credits)}',
+              ],
+            );
+          })
+          .toList(growable: false);
+    }
     final records = switch (module) {
       WorkspaceModule.regions => [
         const WorkspaceRecord(
@@ -59,7 +96,12 @@ class MockWorkspaceRepository implements WorkspaceRepository {
         ),
       ],
       _ => [
-        for (final user in DemoAccounts.all)
+        for (final user in DemoAccounts.all.where(
+          (user) =>
+              (module != WorkspaceModule.stores &&
+                  module != WorkspaceModule.shifts) ||
+              user.role == UserRole.employee,
+        ))
           WorkspaceRecord(
             id: user.userId,
             ownerId: user.userId,
@@ -79,11 +121,6 @@ class MockWorkspaceRepository implements WorkspaceRepository {
                 user.schedule.label,
                 user.schedule.hours,
                 user.schedule.days,
-              ],
-              WorkspaceModule.timesheets => [
-                'Lịch: ${user.schedule.hours}',
-                'Ngày công minh họa: 12',
-                'Chưa đối soát công thực tế.',
               ],
               WorkspaceModule.payroll => [
                 'Thu nhập minh họa: 9.000.000 đ',

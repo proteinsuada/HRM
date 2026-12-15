@@ -1,14 +1,14 @@
-﻿# HRM Mobile — Sales workspace
+﻿# HRM Mobile
 
-Ứng dụng Flutter + GetX dành cho nhân viên bán hàng tại siêu thị điện máy. Phạm vi hiện tại: Design System, trang chủ và trang Tạo đơn từ tiếng Việt, sử dụng Mock Repository; chưa kết nối backend.
+Ứng dụng Flutter + GetX tiếng Việt với Design System Material 3, đăng nhập, trang chủ và phân quyền demo cho Giám đốc, Quản lý khu vực, Nhân viên. Sử dụng Mock Repository, chưa kết nối backend.
 
-Ảnh tham khảo được dùng cho cách tổ chức menu 3 cột, icon pastel và Bottom Sheet. Tên, địa điểm và số liệu trong ứng dụng là giả lập; không dùng logo hoặc thông tin cá nhân trong ảnh.
+Font Be Vietnam Pro local (400/500/600/700), primary #2563EB, nền #F4F6FA, card trắng radius 16, menu 3 cột và Bottom Sheet. Ảnh tham khảo chỉ dùng cho bố cục; thông tin và dữ liệu trong demo đều giả lập.
 
-Không tìm thấy `AGENTS.md` và `SPEC.md` trong workspace tại thời điểm triển khai. Phần này được xây dựng theo yêu cầu trong cuộc hội thoại.
+Không tìm thấy AGENTS.md hoặc SPEC.md trong workspace khi triển khai; quy tắc được lấy từ yêu cầu trong cuộc hội thoại.
 
 ## Chạy thử
 
-Môi trường đã kiểm tra: Flutter 3.38.3, Dart 3.10.1. Cần Flutter có trong PATH, thiết bị Android/emulator hoặc Chrome.
+Môi trường kiểm tra: Flutter 3.38.3, Dart 3.10.1.
 
 ```powershell
 cd D:\HRM-DATN\HRM\mobile
@@ -17,65 +17,93 @@ flutter devices
 flutter run -d chrome
 ```
 
-Chạy trên Android: mở emulator hoặc kết nối điện thoại đã bật USB debugging, rồi dùng `flutter run -d <device-id>` với ID từ `flutter devices`. iOS cần macOS và Xcode; chưa kiểm thử trên thiết bị iOS thật.
+Android: mở emulator hoặc kết nối điện thoại đã bật USB debugging, rồi chạy `flutter run -d <device-id>`. iOS cần macOS/Xcode, chưa thử trên thiết bị iOS thật.
 
-Font Be Vietnam Pro (400/500/600/700) được đóng gói trong `assets/fonts/`, dùng offline. Giấy phép đi kèm trong `assets/fonts/OFL.txt`. Lần cài dependencies đầu tiên cần internet; ứng dụng demo không gọi dịch vụ mạng.
+Lần tải dependencies đầu tiên cần internet. Font và giấy phép OFL được đóng gói trong assets/fonts; app demo không gọi API.
 
-## Trải nghiệm
+## Thử phân quyền
 
-- Chấm công vào ca → Bottom Sheet xác nhận → trạng thái Đang trong ca. Xác nhận ra ca để kết thúc; kéo trang xuống tải lại vẫn giữ kết quả trong phiên.
-- Nhấn các tiện ích lịch, bảng lương, KPI, đào tạo để mở Bottom Sheet.
-- Mục Đơn từ ở menu và thanh điều hướng mở trang riêng **Tạo đơn từ**, gồm danh sách các loại đơn, mô tả và nút quay lại. Chạm một loại đơn để xem thông tin cần có; chưa có biểu mẫu hoặc gửi đơn.
-- Danh sách gồm: đăng ký ca làm việc, xin nghỉ, đổi ca, check in/out và làm thêm. Đơn check in/out dùng để đề nghị bổ sung khi quên check in, check out hoặc cả hai; việc đề nghị không tự động sửa giờ chấm công.
-- Chạm thông báo, công việc hoặc bảng tin để xem nội dung minh họa.
-- Thanh dưới mở lịch làm và hồ sơ bằng Bottom Sheet; mục Đơn từ chuyển sang trang riêng.
-- Nút DEMO trên đầu trang cho phép xem dữ liệu đầy đủ, trạng thái rỗng hoặc lỗi. Mỗi lần tải mô phỏng độ trễ 650ms để thấy loading. Nút tải lại ở trạng thái lỗi/rỗng khôi phục bộ dữ liệu demo bình thường.
+Ứng dụng mở ở màn hình **Đăng nhập**. Nhập thông tin bên dưới, hoặc chọn thẻ tài khoản dùng thử để điền sẵn rồi nhấn Đăng nhập. Vai trò được lấy từ kết quả Mock Auth Repository; chọn thẻ chưa làm thay đổi phiên đăng nhập.
 
-Chấm công chỉ lưu trong bộ nhớ của phiên chạy, lấy giờ thiết bị, không xác minh GPS/Wi-Fi. Khởi động lại app sẽ đặt lại dữ liệu. Số liệu KPI, ca làm và lịch tuần là nội dung minh họa, không phải tính toán nghiệp vụ thực tế.
+| Vai trò | Tên đăng nhập | Mật khẩu demo |
+|---|---|---|
+| Nhân viên | `nhanvien` | `Demo@123` |
+| Quản lý khu vực | `quanly` | `Demo@123` |
+| Giám đốc | `giamdoc` | `Demo@123` |
+
+Đăng xuất qua **Cá nhân → Đăng xuất**, hoặc **DEMO → Đổi tài khoản**, sau đó đăng nhập bằng tài khoản khác. Menu DEMO không còn chuyển role trực tiếp. Menu và lịch làm thay đổi theo tài khoản; chấm công riêng từng người, các đơn được giữ trong bộ nhớ của lần chạy ứng dụng để thử gửi–duyệt qua nhiều tài khoản.
+
+1. Đăng nhập `nhanvien` → Đơn từ → Đơn xin nghỉ, nhập lý do và gửi đơn demo.
+2. Xem Đơn của tôi: đơn ở trạng thái Chờ duyệt, nhân viên không có quyền duyệt.
+3. Đăng xuất, đăng nhập `quanly` → Duyệt đơn. Mở đơn của nhân viên và duyệt/từ chối; từ chối cần lý do.
+4. Đăng xuất, đăng nhập lại `nhanvien` để xem kết quả trong Đơn của tôi.
+5. Đăng nhập `giamdoc` để xem/duyệt đơn toàn hệ thống, gồm đơn mẫu Miền Bắc. Quản lý Miền Nam chỉ thấy đơn trong khu vực mình quản lý.
+
+Chỉ nhân viên được đăng ký ca. Cả ba vai trò có đơn check in/out khi quên chấm công. Giám đốc và Quản lý có lịch cố định được cấu hình trong DemoAccounts. Nút DEMO cũng cho phép thử trạng thái rỗng/lỗi; có bước tải mô phỏng và nút phục hồi dữ liệu.
+
+Đơn đăng ký ca dùng danh sách ngày–ca: mỗi ngày chọn ca riêng, có thể thêm nhiều ngày không liên tiếp vào một đơn, sửa ngày hoặc xóa dòng. Mỗi ngày chỉ xuất hiện một lần và phải có ca hợp lệ. Danh sách đơn hiển thị số ngày; chi tiết và màn duyệt hiển thị đầy đủ từng ngày–ca. Người quản lý duyệt/từ chối cả đơn.
+
+**Lịch làm việc** ở menu và **Lịch làm** ở thanh dưới mở trang riêng theo tháng. Có nút tháng trước/sau và Về hôm nay; từng ngày hiển thị tên ca ngắn, chạm ngày để xem giờ và trạng thái. Ca chờ duyệt màu cam, ca đã duyệt màu xanh; đơn bị từ chối không lên lịch. Chỉ đọc đăng ký của tài khoản hiện tại, không suy diễn những ngày ở giữa hai ngày đăng ký thành lịch liên tục. Nếu nhiều đăng ký cùng ngày, ô lịch có `+n`, chi tiết liệt kê đầy đủ. Chưa có đăng ký thì lịch để trống và có nút đăng ký; mở form từ lịch sẽ điền ngày đang chọn. Với Giám đốc/Quản lý, trang hiển thị lịch cố định theo ngày trong tuần đã cấu hình.
+
+**Bảng công** tổng hợp theo tháng với hai số chính: Ngày làm việc và Tổng số công. Đủ ca = 1 công; thiếu 10% giờ trong ca = 0,90 công; không bù giờ thiếu bằng giờ ngoài ca. Có chi tiết vào/ra và công từng ngày, trạng thái đang trong ca/thiếu chấm công, chuyển tháng và lọc nhân viên theo quyền. Ngày đăng ký ca không tự tính thành ngày công. Thao tác chấm công ở trang chủ và đơn bổ sung đã duyệt cùng cập nhật báo cáo. Xem [công thức và giới hạn demo](docs/TIMESHEETS.md).
+
+[Quyền, phạm vi và quy tắc nghiệp vụ](docs/ACCESS_CONTROL.md) mô tả ma trận triển khai, cách kiểm tra và các mặc định còn chờ chốt: cấp quản lý không tự duyệt; quyền lương của Giám đốc mặc định cá nhân.
 
 ## Cấu trúc
 
 ```text
 lib/
-  main.dart                         # Điểm khởi động
-  app/app.dart                      # GetMaterialApp, theme, locale, binding
+  main.dart
+  app/                         # GetMaterialApp, route và middleware/binding
   core/
-    theme/                          # AppColors, AppTheme, AppSpacing
-    widgets/                        # Card, icon pastel, heading, empty/error state
-  features/home/
-    bindings/home_binding.dart      # Đăng ký Repository và Controller qua GetX
-    controllers/home_controller.dart# Trạng thái tải, refresh, chấm công
-    models/home_data.dart           # Dashboard, tiện ích, công việc, trạng thái
-    repositories/
-      home_repository.dart          # Hợp đồng truy cập dữ liệu
-      mock_home_repository.dart     # Toàn bộ dữ liệu và hành vi demo
-    views/
-      home_view.dart                # Bố cục trang chủ và thanh điều hướng
-      home_sheets.dart              # Bottom Sheet thao tác/xem thông tin
-      widgets/                      # Ca làm, menu, KPI, danh sách công việc
-  features/requests/views/
-    create_request_view.dart        # Trang danh sách loại đơn, nhận dữ liệu đã tải
-assets/fonts/                       # Be Vietnam Pro và giấy phép OFL
-test/                              # Unit test và widget test
-docs/                              # Design System và ảnh preview
+    access/                    # Session, role, permission, scope
+    demo/                      # Dữ liệu chung trong bộ nhớ
+    theme/                     # AppColors, AppTheme, AppSpacing
+    widgets/                   # Card, icon pastel, heading, state view
+  features/
+    auth/                      # View, Controller, Binding, Mock Auth Repository
+    schedule/                  # Lịch tháng cá nhân, ca đăng ký và lịch cố định
+    timesheets/                # Tổng hợp tháng, công từng ngày và phạm vi nhân viên
+    home/                      # View, Controller, Binding, Model, Repository
+    requests/                  # Loại đơn, form, đơn cá nhân, duyệt đơn
+      bindings/
+      controllers/
+      models/
+      repositories/
+      views/
+    workspace/                 # Danh sách quản lý/báo cáo theo phạm vi
+      bindings/
+      controllers/
+      models/
+      repositories/
+      views/
+assets/fonts/                  # Font Be Vietnam Pro và OFL
+test/                         # Unit test và widget test
+docs/                         # Design System, phân quyền và ảnh preview
 ```
 
-Luồng: View → Controller → Repository → Model. View chỉ chứa nhãn giao diện và cách trình bày, không chứa hồ sơ, lịch, số liệu hoặc danh sách nghiệp vụ giả lập. Controller không phụ thuộc widget. Khi tích hợp API, triển khai `HomeRepository` rồi đổi đăng ký trong `HomeBinding`; các luồng nghiệp vụ cần được bổ sung ở giai đoạn sau.
+View trình bày dữ liệu; Controller quản lý trạng thái và gọi Repository; Session/AccessService tập trung quy tắc quyền. Middleware chặn route, Repository kiểm tra lại quyền và phạm vi đọc/ghi. Dữ liệu mẫu và danh sách nghiệp vụ nằm ở DemoAccounts, RequestCatalog và Mock Repository.
 
-## Kiểm tra
+`AppBinding` đăng ký các service và repository dùng chung; `HomeBinding` và `LoginBinding` đăng ký controller của từng trang. `AuthMiddleware` yêu cầu đăng nhập, `GuestMiddleware` chuyển người đã đăng nhập về trang chủ, `PermissionMiddleware` tiếp tục kiểm tra quyền chức năng. Đăng xuất xóa session, vô hiệu kết quả thao tác cũ và xóa lịch sử điều hướng nội bộ.
+
+Khi tích hợp API, thay các hợp đồng AuthRepository, HomeRepository, RequestsRepository, WorkspaceRepository, ScheduleRepository bằng implementation thật. Backend cần kiểm tra quyền theo session đã xác thực ở mỗi API.
+
+## Giới hạn
+
+Đây là demo trong bộ nhớ: đăng nhập kiểm tra ba tài khoản giả lập tại máy, chưa xác thực bằng server/token hoặc lưu đăng nhập lâu dài. Mở lại ứng dụng phải đăng nhập lại. Thông tin mật khẩu demo được công khai để thử giao diện; không dùng cho tài khoản thực. Lịch tháng đọc ca từ đơn đăng ký được duyệt; Bảng công tính tỷ lệ thời gian trong ca từ kho chấm công dùng chung với trang chủ, có áp dụng đơn check in/out đã duyệt khi tính mà không ghi đè bản gốc. Chưa xác minh GPS/Wi-Fi, chưa có engine nghỉ phép/đổi ca, ngày lễ, giờ nghỉ giữa ca, làm thêm hoặc tính lương. Các màn quản lý hiển thị danh sách mẫu theo phạm vi, chưa có CRUD quản trị/phân ca; chốt lương chỉ là trạng thái giả lập. Khởi động lại ứng dụng sẽ đặt lại dữ liệu.
+
+## Kiểm tra và ảnh
 
 ```powershell
 flutter analyze
 flutter test
-```
-
-Test bao phủ trạng thái loading/ready/empty/error và phục hồi; lưu chấm công khi refresh; tránh gửi trùng; xử lý lỗi ghi nhận; thao tác Bottom Sheet và điều hướng; tràn bố cục khi cuộn trên 320×640, 390×844, 430×932, 640×360 và 768×1024, gồm chữ phóng đến 2 lần.
-
-Xuất lại ảnh giao diện thực từ Flutter widget renderer (không có thanh trạng thái hệ điều hành):
-
-```powershell
 flutter test --dart-define=CAPTURE_PREVIEW=true
+flutter build web
 ```
 
-Ảnh nằm trong `docs/previews/`: `home.png`, `home-full.png`, `attendance.png`, `create-request.png`. Test thông thường không ghi lại ảnh. Xem quy chuẩn tại [Design System](docs/DESIGN_SYSTEM.md).
+Kiểm thử bao phủ quyền ba role, phạm vi cá nhân/khu vực/hệ thống, gửi–duyệt đơn, kiểm tra ngày/giờ, chặn gửi/duyệt trùng, đổi tài khoản giữa thao tác, middleware và responsive. Trang chủ được thử trên 320×640, 390×844, 430×932, 640×360, 768×1024 với chữ phóng tới 2 lần; biểu mẫu được thử ở 320×640 với chữ 1,8 lần.
+
+Lệnh CAPTURE_PREVIEW xuất lại ảnh thực từ Flutter widget renderer trong docs/previews (không có thanh trạng thái hệ điều hành): login, home, home-full, attendance, create-request, request-form, shift-registration, monthly-schedule, timesheets, timesheets-details, manager-home, director-home, approvals, review-request. Test thông thường không ghi ảnh.
+
+Xem [Design System](docs/DESIGN_SYSTEM.md), [Phân quyền](docs/ACCESS_CONTROL.md) hoặc [ảnh duyệt đơn](docs/previews/review-request.png).
 

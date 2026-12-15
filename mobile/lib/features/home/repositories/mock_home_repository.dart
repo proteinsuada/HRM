@@ -4,6 +4,9 @@ import '../../../core/access/access_service.dart';
 import '../../../core/access/user_session.dart';
 import '../../requests/repositories/request_catalog.dart';
 import '../../requests/models/employee_request.dart';
+import '../../../core/demo/demo_store.dart';
+import '../../timesheets/models/attendance_record.dart';
+import '../../timesheets/models/month_timesheet.dart';
 
 /// Fictional records; changes live only for this app session.
 class MockHomeRepository implements HomeRepository {
@@ -11,11 +14,14 @@ class MockHomeRepository implements HomeRepository {
     this.delay = const Duration(milliseconds: 650),
     DateTime Function()? clock,
     SessionService? session,
+    DemoStore? store,
   }) : _clock = clock ?? DateTime.now,
-       session = session ?? SessionService();
+       session = session ?? SessionService(),
+       store = store ?? DemoStore(clock: clock);
   final Duration delay;
   final DateTime Function() _clock;
   final SessionService session;
+  final DemoStore store;
   late final access = AccessService(session);
   final Map<String, HomeData> _data = {};
 
@@ -23,6 +29,7 @@ class MockHomeRepository implements HomeRepository {
   Future<HomeData?> fetchHome({
     DemoScenario scenario = DemoScenario.populated,
   }) async {
+    access.require(AppPermission.viewProfile);
     final revision = session.revision;
     await Future<void>.delayed(delay);
     access.requireSameSession(revision);
@@ -30,7 +37,7 @@ class MockHomeRepository implements HomeRepository {
       throw StateError('Simulated repository failure');
     }
     if (scenario == DemoScenario.empty) return null;
-    return _data.putIfAbsent(session.current.value.userId, _createData);
+    return _attendanceData(session.current.value!.userId, _clock());
   }
 
   @override
@@ -39,22 +46,46 @@ class MockHomeRepository implements HomeRepository {
     access.require(AppPermission.recordAttendance);
     await Future<void>.delayed(delay);
     access.requireSameSession(revision);
-    final userId = session.current.value.userId;
-    final data = _data.putIfAbsent(userId, _createData);
-    if (data.attendance == AttendanceStatus.checkedOut) return data;
+    final userId = session.current.value!.userId;
     final now = _clock();
-    final time =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-    return _data[userId] = data.withAttendance(
-      data.attendance == AttendanceStatus.notStarted
-          ? AttendanceStatus.checkedIn
-          : AttendanceStatus.checkedOut,
-      time,
-    );
+    final key = attendanceKey(userId, now);
+    final existing = store.attendanceRecords[key];
+    if (existing?.checkOut != null) return _attendanceData(userId, now);
+    if (existing?.checkIn != null && now.isBefore(existing!.checkIn!)) {
+      throw const FormatException('Giờ ra phải sau giờ vào.');
+    }
+    final record = existing == null
+        ? AttendanceRecord(
+            employeeId: userId,
+            date: requestDay(now),
+            checkIn: now,
+          )
+        : existing.withTimes(checkOut: now);
+    store.recordAttendance(record);
+    return _attendanceData(userId, now);
+  }
+
+  HomeData _attendanceData(String userId, DateTime now) {
+    final key = attendanceKey(userId, now);
+    var data = _data.putIfAbsent(key, _createData);
+    final record = store.attendanceRecords[key];
+    if (record?.checkIn != null) {
+      data = data.withAttendance(
+        AttendanceStatus.checkedIn,
+        attendanceTime(record!.checkIn),
+      );
+    }
+    if (record?.checkOut != null) {
+      data = data.withAttendance(
+        AttendanceStatus.checkedOut,
+        attendanceTime(record!.checkOut),
+      );
+    }
+    return data;
   }
 
   HomeData _createData() {
-    final user = session.current.value;
+    final user = session.current.value!;
     final now = _clock();
     final day = now.weekday == 7 ? 'Chủ nhật' : 'Thứ ${now.weekday + 1}';
     return HomeData(
@@ -80,13 +111,8 @@ class MockHomeRepository implements HomeRepository {
                 FeatureItem(
                   HomeFeature.schedule,
                   'Lịch làm việc',
-                  'Lịch được phân công trong tuần.',
-                  details: [
-                    user.schedule.label,
-                    user.schedule.days,
-                    user.schedule.hours,
-                    user.location,
-                  ],
+                  'Xem lịch làm việc và ca đăng ký theo tháng.',
+                  permission: AppPermission.viewSchedule,
                 ),
                 FeatureItem(
                   HomeFeature.requests,
@@ -178,26 +204,45 @@ class MockHomeRepository implements HomeRepository {
                     item.permission == null || access.can(item.permission!),
               )
               .toList(growable: false),
-      tasks: const [
-        WorkItem(
-          title: 'Kiểm tra quầy trưng bày',
-          subtitle: 'Hoàn thành trước 09:00',
-          tag: 'Đầu ca',
-          done: false,
-        ),
-        WorkItem(
-          title: 'Cập nhật kiến thức sản phẩm',
-          subtitle: 'Dòng sản phẩm điện lạnh mới',
-          tag: 'Đào tạo',
-          done: false,
-        ),
-        WorkItem(
-          title: 'Đọc hướng dẫn bán hàng',
-          subtitle: 'Đã hoàn thành',
-          tag: 'Hoàn tất',
-          done: true,
-        ),
-      ],
+      tasks: user.role != UserRole.employee
+          ? [
+              WorkItem(
+                title: user.role == UserRole.director
+                    ? 'Xem báo cáo toàn hệ thống'
+                    : 'Kiểm tra lịch làm trong khu vực',
+                subtitle: user.role == UserRole.director
+                    ? 'Theo dõi hoạt động các khu vực'
+                    : user.regionName,
+                tag: 'Quản lý',
+                done: false,
+              ),
+              const WorkItem(
+                title: 'Xử lý các đơn đang chờ duyệt',
+                subtitle: 'Kiểm tra thông tin trước khi phê duyệt',
+                tag: 'Đơn từ',
+                done: false,
+              ),
+            ]
+          : const [
+              WorkItem(
+                title: 'Kiểm tra quầy trưng bày',
+                subtitle: 'Hoàn thành trước 09:00',
+                tag: 'Đầu ca',
+                done: false,
+              ),
+              WorkItem(
+                title: 'Cập nhật kiến thức sản phẩm',
+                subtitle: 'Dòng sản phẩm điện lạnh mới',
+                tag: 'Đào tạo',
+                done: false,
+              ),
+              WorkItem(
+                title: 'Đọc hướng dẫn bán hàng',
+                subtitle: 'Đã hoàn thành',
+                tag: 'Hoàn tất',
+                done: true,
+              ),
+            ],
       notices: const [
         FeatureItem(
           HomeFeature.notifications,

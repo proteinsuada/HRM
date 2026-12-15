@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "597978175435",
+    "project_id": "hrm-datn-640d8",
+    "storage_bucket": "hrm-datn-640d8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:597978175435:android:3751d7bf86287d7ed5884e",
+        "android_client_info": {
+          "package_name": "com.minh.hrm.hrm_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCv0vcm0OYXEnWuOi1go6DCHu1kGbwu_Nc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

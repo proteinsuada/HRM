@@ -32,7 +32,7 @@ class RequestsController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _workers.add(ever<UserSession>(access.session.current, (_) => load()));
+    _workers.add(ever<UserSession?>(access.session.current, (_) => load()));
     _workers.add(ever<int>(store.changes, (_) => load()));
     load();
   }

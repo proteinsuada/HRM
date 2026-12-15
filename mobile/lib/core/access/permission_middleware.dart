@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'access_service.dart';
+import 'user_session.dart';
+import '../../app/app_routes.dart';
 
 class PermissionMiddleware extends GetMiddleware {
   PermissionMiddleware(this.permission);
   final AppPermission permission;
   @override
   RouteSettings? redirect(String? route) =>
-      Get.find<AccessService>().can(permission)
+      !Get.isRegistered<SessionService>() ||
+          !Get.find<SessionService>().isAuthenticated
+      ? const RouteSettings(name: AppRoutes.login)
+      : Get.find<AccessService>().can(permission)
       ? null
       : const RouteSettings(name: '/access-denied');
 }

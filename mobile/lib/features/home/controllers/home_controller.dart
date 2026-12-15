@@ -3,6 +3,7 @@ import '../models/home_data.dart';
 import '../repositories/home_repository.dart';
 import '../../../core/access/user_session.dart';
 import '../../../core/access/access_service.dart';
+import '../../../app/app_routes.dart';
 
 enum HomeStatus { loading, ready, empty, error }
 
@@ -23,15 +24,22 @@ class HomeController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _sessionWorker = ever<UserSession>(session.current, (_) {
+    _sessionWorker = ever<UserSession?>(session.current, (_) {
+      _requestId++;
       data.value = null;
       actionError.value = null;
-      load(demoScenario: DemoScenario.populated);
+      status.value = HomeStatus.loading;
+      if (session.isAuthenticated) load(demoScenario: DemoScenario.populated);
     });
     load();
   }
 
   Future<void> load({DemoScenario? demoScenario}) async {
+    if (!session.isAuthenticated) {
+      data.value = null;
+      status.value = HomeStatus.empty;
+      return;
+    }
     scenario = demoScenario ?? scenario;
     final requestId = ++_requestId;
     actionError.value = null;
@@ -48,6 +56,14 @@ class HomeController extends GetxController {
   }
 
   Future<void> restoreDemo() => load(demoScenario: DemoScenario.populated);
+
+  Future<void> logout() async {
+    try {
+      await session.signOut();
+    } finally {
+      Get.offAllNamed(AppRoutes.login);
+    }
+  }
 
   Future<bool> recordAttendance() async {
     if (isRecording.value || data.value == null) return false;

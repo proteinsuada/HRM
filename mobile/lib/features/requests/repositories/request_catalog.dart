@@ -2,16 +2,29 @@ import '../models/employee_request.dart';
 
 abstract final class RequestCatalog {
   static const shifts = [
-    ShiftOption('morning', 'Ca sáng • 08:00 – 17:00'),
-    ShiftOption('afternoon', 'Ca chiều • 13:00 – 21:00'),
+    ShiftOption(
+      'morning',
+      'Ca sáng • 08:00 – 17:00',
+      shortLabel: 'Sáng',
+      hours: '08:00 – 17:00',
+    ),
+    ShiftOption(
+      'afternoon',
+      'Ca chiều • 13:00 – 21:00',
+      shortLabel: 'Chiều',
+      hours: '13:00 – 21:00',
+      startMinutes: 780,
+      endMinutes: 1260,
+    ),
   ];
   static const types = [
     RequestType(
       RequestKind.shiftRegistration,
       'Đơn đăng ký ca làm việc',
-      'Đăng ký ca làm việc mong muốn theo ngày hoặc khoảng thời gian.',
+      'Đăng ký ca cho từng ngày, có thể chọn nhiều ngày trong một đơn.',
       [
-        'Thông tin cần có: ngày hoặc khoảng thời gian đăng ký, ca làm việc mong muốn, địa điểm làm việc và người duyệt.',
+        'Chọn ngày làm việc và ca tương ứng cho từng ngày. Các ngày không cần liên tiếp.',
+        'Mỗi ngày chỉ xuất hiện một lần trong đơn; bạn có thể thêm hoặc xóa ngày trước khi gửi.',
         'Ghi chú thêm nhu cầu hoặc lý do đăng ký ca để quản lý xem xét.',
       ],
     ),

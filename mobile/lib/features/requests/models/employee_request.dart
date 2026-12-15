@@ -10,6 +10,12 @@ enum RequestStatus { pending, approved, rejected }
 
 enum CorrectionKind { checkIn, checkOut, both }
 
+class RequestFormArguments {
+  const RequestFormArguments(this.kind, {this.initialDate});
+  final RequestKind kind;
+  final DateTime? initialDate;
+}
+
 extension RequestStatusLabel on RequestStatus {
   String get label => switch (this) {
     RequestStatus.pending => 'Chờ duyệt',
@@ -27,9 +33,26 @@ class RequestType {
 }
 
 class ShiftOption {
-  const ShiftOption(this.id, this.label);
+  const ShiftOption(
+    this.id,
+    this.label, {
+    this.shortLabel = '',
+    this.hours = '',
+    this.startMinutes = 480,
+    this.endMinutes = 1020,
+  });
   final String id;
   final String label;
+  final String shortLabel;
+  final String hours;
+  final int startMinutes;
+  final int endMinutes;
+}
+
+class ShiftRegistrationDay {
+  const ShiftRegistrationDay({required this.date, this.shiftId});
+  final DateTime date;
+  final String? shiftId;
 }
 
 class RequestDraft {
@@ -42,6 +65,7 @@ class RequestDraft {
     this.correction,
     this.inMinutes,
     this.outMinutes,
+    this.shiftDays = const [],
   });
   final RequestKind kind;
   final DateTime date;
@@ -51,6 +75,33 @@ class RequestDraft {
   final CorrectionKind? correction;
   final int? inMinutes;
   final int? outMinutes;
+  final List<ShiftRegistrationDay> shiftDays;
+
+  /// Capture a sorted, immutable copy before starting an asynchronous write.
+  RequestDraft snapshot() {
+    final days =
+        shiftDays
+            .map(
+              (day) => ShiftRegistrationDay(
+                date: requestDay(day.date),
+                shiftId: day.shiftId,
+              ),
+            )
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+    final registration = kind == RequestKind.shiftRegistration;
+    return RequestDraft(
+      kind: kind,
+      date: registration && days.isNotEmpty ? days.first.date : date,
+      reason: reason.trim(),
+      endDate: registration ? null : endDate,
+      shiftId: registration ? null : shiftId,
+      correction: correction,
+      inMinutes: inMinutes,
+      outMinutes: outMinutes,
+      shiftDays: List<ShiftRegistrationDay>.unmodifiable(days),
+    );
+  }
 }
 
 class EmployeeRequest {
@@ -104,5 +155,6 @@ class EmployeeRequest {
 
 String requestDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+DateTime requestDay(DateTime date) => DateTime(date.year, date.month, date.day);
 String requestTime(int minutes) =>
     '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';

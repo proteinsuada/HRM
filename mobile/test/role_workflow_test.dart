@@ -9,10 +9,15 @@ import 'package:hrm_mobile/features/home/controllers/home_controller.dart';
 import 'package:hrm_mobile/features/home/repositories/home_repository.dart';
 import 'package:hrm_mobile/features/home/repositories/mock_home_repository.dart';
 import 'package:hrm_mobile/features/requests/models/employee_request.dart';
+import 'package:hrm_mobile/features/requests/controllers/request_form_controller.dart';
 import 'package:hrm_mobile/features/requests/views/create_request_view.dart';
+import 'package:hrm_mobile/features/auth/repositories/auth_repository.dart';
 
 void main() {
-  setUp(() => Get.testMode = true);
+  setUp(() {
+    Get.testMode = true;
+    Get.put<AuthRepository>(MockAuthRepository());
+  });
   tearDown(() => Get.reset());
 
   Future<void> ready(WidgetTester tester) async {
@@ -25,7 +30,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final session = Get.put(SessionService());
+    final session = Get.put(SessionService(initial: DemoAccounts.employee));
     Get.put(DemoStore(clock: () => DateTime(2026, 12, 15, 8)));
     Get.put<HomeRepository>(
       MockHomeRepository(
@@ -41,8 +46,20 @@ void main() {
   Future<void> switchRole(WidgetTester tester, String label) async {
     await tester.tap(find.text('DEMO'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Đổi tài khoản'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đăng xuất'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(label));
+    final username = Get.find<AuthRepository>().demoAccounts
+        .firstWhere((account) => account.user.role.label == label)
+        .username;
+    expect(find.byKey(Key('demo-login-$username')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('login-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('login-submit')));
     await ready(tester);
   }
 
@@ -55,7 +72,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Đơn xin nghỉ'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('request-reason')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('request-reason')),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('request-form-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        maxScrolls: 30,
+      );
       await tester.enterText(
         find.byKey(const Key('request-reason')),
         'Xin nghỉ phép để giải quyết việc cá nhân trong ngày.',
@@ -130,4 +157,54 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final kind in [
+    RequestKind.shiftRegistration,
+    RequestKind.attendanceCorrection,
+  ]) {
+    testWidgets('Form remains usable on small screens with large text: $kind', (
+      tester,
+    ) async {
+      await mount(tester);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Get.toNamed(AppRoutes.requestForm, arguments: kind);
+      await tester.pumpAndSettle();
+      final controller = Get.find<RequestFormController>();
+      if (kind == RequestKind.attendanceCorrection) {
+        controller.correction.value = CorrectionKind.both;
+      } else {
+        controller.updateShiftDay(0, shiftId: 'morning');
+        controller.addShiftDay(DateTime(2026, 12, 17));
+        controller.updateShiftDay(1, shiftId: 'afternoon');
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('request-reason')),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('request-form-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        maxScrolls: 30,
+      );
+      await tester.enterText(
+        find.byKey(const Key('request-reason')),
+        'Lý do kiểm tra biểu mẫu trên màn hình nhỏ.',
+      );
+      await tester.ensureVisible(find.byKey(const Key('submit-request')));
+      await tester.tap(find.byKey(const Key('submit-request')));
+      await ready(tester);
+      expect(tester.takeException(), isNull);
+      if (kind == RequestKind.attendanceCorrection) {
+        expect(controller.error.value, isNotNull);
+      } else {
+        expect(find.text('Đơn của tôi'), findsOneWidget);
+      }
+    });
+  }
 }

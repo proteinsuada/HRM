@@ -1,11 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hrm_mobile/core/access/user_session.dart';
 import 'package:hrm_mobile/features/home/controllers/home_controller.dart';
 import 'package:hrm_mobile/features/home/models/home_data.dart';
 import 'package:hrm_mobile/features/home/repositories/home_repository.dart';
 import 'package:hrm_mobile/features/home/repositories/mock_home_repository.dart';
 
 class FailingAttendanceRepository extends MockHomeRepository {
-  FailingAttendanceRepository() : super(delay: Duration.zero);
+  FailingAttendanceRepository()
+    : super(
+        delay: Duration.zero,
+        session: SessionService(initial: DemoAccounts.employee),
+      );
   int attempts = 0;
   @override
   Future<HomeData> recordAttendance() async {
@@ -19,11 +24,13 @@ void main() {
   late HomeRepository repository;
   late HomeController controller;
   setUp(() {
+    final session = SessionService(initial: DemoAccounts.employee);
     repository = MockHomeRepository(
+      session: session,
       delay: Duration.zero,
       clock: () => DateTime(2026, 12, 15, 8, 15),
     );
-    controller = HomeController(repository);
+    controller = HomeController(repository, session: session);
   });
 
   test('Loading, empty, error and retry are explicit states', () async {
@@ -59,7 +66,7 @@ void main() {
     'Failed attendance preserves state and prevents duplicate submission',
     () async {
       final failing = FailingAttendanceRepository();
-      final controller = HomeController(failing);
+      final controller = HomeController(failing, session: failing.session);
       await controller.load();
       final first = controller.recordAttendance();
       expect(controller.isRecording.value, isTrue);

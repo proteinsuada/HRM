@@ -18,11 +18,17 @@ class WorkSchedule {
     required this.label,
     required this.hours,
     required this.days,
+    this.startMinutes = 480,
+    this.endMinutes = 1020,
+    this.weekdays = const [1, 2, 3, 4, 5],
   });
   final ScheduleType type;
   final String label;
   final String hours;
   final String days;
+  final int startMinutes;
+  final int endMinutes;
+  final List<int> weekdays;
 }
 
 class UserSession {
@@ -36,6 +42,9 @@ class UserSession {
     required this.location,
     required this.schedule,
     this.managedRegionIds = const [],
+    this.isAdmin = false,
+    this.storeId = '',
+    this.storeName = '',
   });
   final String userId;
   final String name;
@@ -46,6 +55,8 @@ class UserSession {
   final String location;
   final WorkSchedule schedule;
   final List<String> managedRegionIds;
+  final bool isAdmin;
+  final String storeId, storeName;
 }
 
 abstract final class DemoAccounts {
@@ -76,6 +87,8 @@ abstract final class DemoAccounts {
       type: ScheduleType.assigned,
       label: 'Ca được phân • Ca chiều',
       hours: '13:00 – 21:00',
+      startMinutes: 780,
+      endMinutes: 1260,
       days: 'Thứ 2 – Thứ 6',
     ),
   );
@@ -107,6 +120,8 @@ abstract final class DemoAccounts {
       type: ScheduleType.fixed,
       label: 'Lịch làm việc cố định',
       hours: '09:00 – 18:00',
+      startMinutes: 540,
+      endMinutes: 1080,
       days: 'Thứ 2 – Thứ 6',
     ),
   );
@@ -115,13 +130,34 @@ abstract final class DemoAccounts {
 }
 
 class SessionService extends GetxService {
-  SessionService({UserSession initial = DemoAccounts.employee})
-    : current = initial.obs;
-  final Rx<UserSession> current;
+  SessionService({
+    UserSession? initial,
+    this.onSignOut,
+    this.allowUserSwitch = true,
+  }) : current = Rxn<UserSession>(initial);
+  final Future<void> Function()? onSignOut;
+  final bool allowUserSwitch;
+  final Rxn<UserSession> current;
   int revision = 0;
+  bool get isAuthenticated => current.value != null;
+
+  void signIn(UserSession user) {
+    revision++;
+    current.value = user;
+  }
+
+  Future<void> signOut() async {
+    revision++;
+    current.value = null;
+    await onSignOut?.call();
+  }
 
   void switchUser(UserSession user) {
-    if (current.value.userId == user.userId) return;
+    if (!allowUserSwitch) {
+      throw StateError('Vui lòng đăng xuất để đổi tài khoản.');
+    }
+    if (!isAuthenticated) throw StateError('Vui lòng đăng nhập trước.');
+    if (current.value!.userId == user.userId) return;
     revision++;
     current.value = user;
   }

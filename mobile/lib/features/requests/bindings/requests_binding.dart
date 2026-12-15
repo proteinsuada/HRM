@@ -30,7 +30,14 @@ class RequestFormBinding extends Bindings {
         Get.find<RequestsRepository>(),
         Get.find<AccessService>(),
         Get.find<DemoStore>(),
-        argument is RequestKind ? argument : null,
+        argument is RequestKind
+            ? argument
+            : argument is RequestFormArguments
+            ? argument.kind
+            : null,
+        initialDate: argument is RequestFormArguments
+            ? argument.initialDate
+            : null,
       ),
     );
   }

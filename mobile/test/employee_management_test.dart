@@ -1,0 +1,272 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hrm_mobile/core/access/access_service.dart';
+import 'package:hrm_mobile/core/access/user_session.dart';
+import 'package:hrm_mobile/features/employees/repositories/employee_repository.dart';
+import 'package:hrm_mobile/features/employees/views/employee_management_view.dart';
+import 'support/organization_stub.dart';
+
+const account = EmployeeAccount(
+  uid: 'employee-1',
+  username: 'nv001',
+  name: 'Nguyễn Văn An',
+  regionId: 'south',
+  regionName: 'Miền Nam',
+  location: 'Cửa hàng Quận 7',
+  enabled: true,
+);
+const admin = UserSession(
+  userId: 'admin-uid',
+  name: 'Admin',
+  initials: 'AD',
+  role: UserRole.director,
+  regionId: 'head-office',
+  regionName: 'Trụ sở',
+  location: 'Trụ sở',
+  isAdmin: true,
+  schedule: WorkSchedule(
+    type: ScheduleType.fixed,
+    label: 'Giờ hành chính',
+    hours: '08:00–17:00',
+    days: 'Thứ 2–6',
+  ),
+);
+
+class EmployeesStub implements EmployeeRepository {
+  final rows = <EmployeeAccount>[];
+  bool failCreate = false;
+  int creates = 0;
+  NewEmployee? lastCreated;
+  @override
+  Future<EmployeePage> list({String? pageToken}) async =>
+      EmployeePage(List.of(rows), null);
+  @override
+  Future<EmployeeAccount> create(NewEmployee employee) async {
+    creates++;
+    lastCreated = employee;
+    if (failCreate) {
+      throw const EmployeeFailure(
+        'Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.',
+      );
+    }
+    rows.add(account);
+    return account;
+  }
+
+  @override
+  Future<EmployeeAccount> setEnabled(String uid, bool enabled) async {
+    final row = EmployeeAccount(
+      uid: uid,
+      username: account.username,
+      name: account.name,
+      regionId: account.regionId,
+      regionName: account.regionName,
+      location: account.location,
+      enabled: enabled,
+    );
+    rows[0] = row;
+    return row;
+  }
+}
+
+void main() {
+  setUp(() => Get.testMode = true);
+  tearDown(() => Get.reset());
+
+  test('Production business role alone cannot manage employee accounts', () {
+    final director = SessionService(
+      initial: DemoAccounts.director,
+      allowUserSwitch: false,
+    );
+    expect(AccessService(director).can(AppPermission.manageEmployees), isFalse);
+    expect(
+      AccessService(
+        SessionService(initial: admin, allowUserSwitch: false),
+      ).can(AppPermission.manageEmployees),
+      isTrue,
+    );
+  });
+
+  test(
+    'API sends Firebase ID token and preserves password in create body',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer firebase-test-token');
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/admin/employees');
+        expect(jsonDecode(request.body)['password'], ' test-password ');
+        return http.Response(
+          jsonEncode({
+            'uid': 'employee-1',
+            'username': 'nv001',
+            'name': 'Nguyễn Văn An',
+            'region_id': 'south',
+            'region_name': 'Miền Nam',
+            'location': 'Cửa hàng Quận 7',
+            'enabled': true,
+          }),
+          201,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final repository = ApiEmployeeRepository(
+        client: client,
+        baseUrl: 'http://localhost:8000',
+        tokenProvider: () async => 'firebase-test-token',
+      );
+      final employee = await repository.create(
+        const NewEmployee(
+          username: 'nv001',
+          name: 'Nguyễn Văn An',
+          password: ' test-password ',
+          regionId: 'south',
+          location: 'Cửa hàng Quận 7',
+        ),
+      );
+      expect(employee.uid, 'employee-1');
+    },
+  );
+
+  test('Missing session never calls the employee API', () async {
+    final repository = ApiEmployeeRepository(
+      client: MockClient((r) async => throw StateError('Must not call API')),
+      tokenProvider: () async => null,
+    );
+    await expectLater(repository.list(), throwsA(isA<EmployeeFailure>()));
+  });
+
+  Future<EmployeesStub> mount(WidgetTester tester, {bool fail = false}) async {
+    Get.put(SessionService(initial: admin, allowUserSwitch: false));
+    final repository = EmployeesStub()..failCreate = fail;
+    await tester.pumpWidget(
+      GetMaterialApp(
+        home: EmployeeManagementView(
+          repository: repository,
+          organizationRepository: OrganizationStub(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return repository;
+  }
+
+  Future<void> fillForm(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('employee-add')));
+    await tester.pumpAndSettle();
+    for (final entry in {
+      'employee-name': 'Nguyễn Văn An',
+      'employee-username': 'nv001',
+      'employee-password': 'test-password',
+      'employee-confirm-password': 'test-password',
+    }.entries) {
+      await tester.ensureVisible(find.byKey(Key(entry.key)));
+      await tester.enterText(find.byKey(Key(entry.key)), entry.value);
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('employee-region')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('employee-region')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Miền Nam').last);
+    await tester.pumpAndSettle();
+    final store = find.byType(DropdownButtonFormField<String>).last;
+    await tester.ensureVisible(store);
+    await tester.tap(store);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cửa hàng Quận 7').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('employee-create-submit')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'Admin creates employee, keeps own session, locks and unlocks employee',
+    (tester) async {
+      final repository = await mount(tester);
+      await fillForm(tester);
+      await tester.tap(find.byKey(const Key('employee-create-submit')));
+      await tester.pumpAndSettle();
+      expect(repository.creates, 1);
+      expect(find.text('Nguyễn Văn An'), findsOneWidget);
+      expect(Get.find<SessionService>().current.value!.userId, admin.userId);
+      await tester.ensureVisible(
+        find.byKey(const Key('employee-status-employee-1')),
+      );
+      await tester.tap(find.byKey(const Key('employee-status-employee-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đã khóa'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('employee-status-employee-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận'));
+      await tester.pumpAndSettle();
+      expect(find.text('Đang hoạt động'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Duplicate username keeps form open for correction', (
+    tester,
+  ) async {
+    final repository = await mount(tester, fail: true);
+    await fillForm(tester);
+    await tester.tap(find.byKey(const Key('employee-create-submit')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.'),
+      findsOneWidget,
+    );
+    expect(repository.rows, isEmpty);
+    expect(
+      tester
+          .widget<TextFormField>(find.byKey(const Key('employee-username')))
+          .controller!
+          .text,
+      'nv001',
+    );
+  });
+
+  testWidgets('Selecting manager assigns a region without a store', (
+    tester,
+  ) async {
+    final repository = await mount(tester);
+    await fillForm(tester);
+    await tester.ensureVisible(find.byKey(const Key('employee-role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('employee-role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quản lý khu vực').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Điểm bán'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('employee-create-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('employee-create-submit')));
+    await tester.pumpAndSettle();
+    expect(repository.lastCreated!.role, 'regionalManager');
+    expect(repository.lastCreated!.regionId, 'south');
+    expect(repository.lastCreated!.storeId, isNull);
+  });
+
+  testWidgets('Large text on narrow phone remains scrollable', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await mount(tester);
+    await fillForm(tester);
+    expect(
+      find.byKey(const Key('employee-create-submit')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

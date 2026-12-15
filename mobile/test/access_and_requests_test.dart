@@ -17,7 +17,7 @@ void main() {
   late MockWorkspaceRepository workspace;
   final date = DateTime(2026, 12, 15, 8, 15);
   setUp(() {
-    session = SessionService();
+    session = SessionService(initial: DemoAccounts.employee);
     access = AccessService(session);
     store = DemoStore(clock: () => date);
     requests = MockRequestsRepository(
@@ -61,7 +61,7 @@ void main() {
           kind: RequestKind.shiftRegistration,
           date: date,
           reason: 'Đăng ký ca sáng theo lịch cá nhân.',
-          shiftId: 'morning',
+          shiftDays: [ShiftRegistrationDay(date: date, shiftId: 'morning')],
         ),
       );
       expect(submitted.status, RequestStatus.pending);
@@ -201,7 +201,9 @@ void main() {
                 kind: RequestKind.shiftRegistration,
                 date: date,
                 reason: 'Đăng ký ca không hợp lệ.',
-                shiftId: 'morning',
+                shiftDays: [
+                  ShiftRegistrationDay(date: date, shiftId: 'morning'),
+                ],
               ),
             ),
             throwsA(isA<AccessDenied>()),
@@ -222,7 +224,7 @@ void main() {
       RequestDraft(
         kind: RequestKind.shiftRegistration,
         date: date,
-        shiftId: 'unknown',
+        shiftDays: [ShiftRegistrationDay(date: date, shiftId: 'unknown')],
         reason: 'Đăng ký ca mới.',
       ),
       RequestDraft(
@@ -348,7 +350,7 @@ void main() {
       final employeeHome = await home.recordAttendance();
       expect(employeeHome.attendance, AttendanceStatus.checkedIn);
       session.switchUser(DemoAccounts.manager);
-      expect(session.current.value.schedule.type, ScheduleType.fixed);
+      expect(session.current.value!.schedule.type, ScheduleType.fixed);
       final managerHome = (await home.fetchHome())!;
       expect(managerHome.attendance, AttendanceStatus.notStarted);
       expect(managerHome.shiftLabel, 'Lịch làm việc cố định');
@@ -365,7 +367,7 @@ void main() {
         isFalse,
       );
       session.switchUser(DemoAccounts.director);
-      expect(session.current.value.schedule.type, ScheduleType.fixed);
+      expect(session.current.value!.schedule.type, ScheduleType.fixed);
       expect(
         (await home.fetchHome())!.features.any(
           (feature) => feature.feature == HomeFeature.regions,
