@@ -10,6 +10,7 @@ abstract class RequestsRepository {
   bool canCreate(RequestKind kind);
   Future<List<EmployeeRequest>> fetch({required bool approvals});
   Future<EmployeeRequest> submit(RequestDraft draft);
+  Future<EmployeeRequest> detail(String id);
   Future<EmployeeRequest> review(
     String id, {
     required bool approve,
@@ -41,6 +42,21 @@ class MockRequestsRepository implements RequestsRepository {
       .toList(growable: false);
   @override
   List<ShiftOption> get shifts => RequestCatalog.shifts;
+
+  @override
+  Future<EmployeeRequest> detail(String id) async {
+    final request = store.requests[id];
+    if (request == null) throw const FormatException('Không tìm thấy đơn.');
+    if (request.ownerId != session.current.value?.userId &&
+        !access.allows(
+          AppPermission.approveRequests,
+          ownerId: request.ownerId,
+          regionId: request.regionId,
+        )) {
+      throw const AccessDenied();
+    }
+    return request;
+  }
 
   @override
   Future<List<EmployeeRequest>> fetch({required bool approvals}) async {

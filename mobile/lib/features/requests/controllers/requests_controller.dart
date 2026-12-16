@@ -1,13 +1,16 @@
+import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import '../../../core/access/access_service.dart';
 import '../../../core/access/user_session.dart';
 import '../../../core/demo/demo_store.dart';
+import '../../../core/network/hrm_api_client.dart';
 import '../models/employee_request.dart';
 import '../repositories/requests_repository.dart';
 
 enum RequestsStatus { loading, ready, empty, error, forbidden }
 
-class RequestsController extends GetxController {
+class RequestsController extends GetxController with WidgetsBindingObserver {
   RequestsController(
     this.repository,
     this.access,
@@ -25,6 +28,7 @@ class RequestsController extends GetxController {
   final actionError = RxnString();
   final List<Worker> _workers = [];
   int _generation = 0;
+  Timer? _timer;
   List<EmployeeRequest> get visibleRequests => requests
       .where((item) => filter.value == null || item.status == filter.value)
       .toList(growable: false);
@@ -34,6 +38,12 @@ class RequestsController extends GetxController {
     super.onInit();
     _workers.add(ever<UserSession?>(access.session.current, (_) => load()));
     _workers.add(ever<int>(store.changes, (_) => load()));
+    if (!access.session.allowUserSwitch) {
+      WidgetsBinding.instance.addObserver(this);
+      _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (!busy.value && status.value != RequestsStatus.loading) load();
+      });
+    }
     load();
   }
 
@@ -73,13 +83,22 @@ class RequestsController extends GetxController {
     busy.value = true;
     actionError.value = null;
     try {
-      await repository.review(request.id, approve: approve, note: note);
+      final updated = await repository.review(
+        request.id,
+        approve: approve,
+        note: note,
+      );
+      if (isClosed) return false;
+      final index = requests.indexWhere((r) => r.id == updated.id);
+      if (index >= 0) requests[index] = updated;
       return true;
     } catch (failure) {
       if (!isClosed) {
         actionError.value = failure is AccessDenied
             ? failure.message
             : failure is FormatException
+            ? failure.message
+            : failure is ApiFailure
             ? failure.message
             : 'Chưa xử lý được đơn. Vui lòng thử lại.';
       }
@@ -91,9 +110,16 @@ class RequestsController extends GetxController {
 
   @override
   void onClose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     for (final worker in _workers) {
       worker.dispose();
     }
     super.onClose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !busy.value) load();
   }
 }

@@ -15,6 +15,7 @@ import 'widgets/attendance_card.dart';
 import 'widgets/feature_grid.dart';
 import 'widgets/kpi_card.dart';
 import '../../kpi/views/live_kpi_card.dart';
+import '../../notifications/views/notifications_view.dart';
 import 'widgets/task_list.dart';
 
 class HomeView extends GetView<HomeController> {
@@ -145,6 +146,12 @@ class HomeView extends GetView<HomeController> {
       return;
     }
     switch (item.feature) {
+      case HomeFeature.training:
+        if (controller.session.allowUserSwitch) {
+          HomeSheets.detail(context, item);
+        } else {
+          Get.toNamed(AppRoutes.training);
+        }
       case HomeFeature.kpi:
         if (controller.session.allowUserSwitch) {
           HomeSheets.detail(context, item);
@@ -212,22 +219,24 @@ class HomeView extends GetView<HomeController> {
             ),
           ),
         ),
-        Obx(
-          () => IconButton(
-            tooltip: 'Thông báo',
-            onPressed: controller.status.value == HomeStatus.ready
-                ? () => HomeSheets.notifications(context, controller)
-                : null,
-            icon: Badge(
-              isLabelVisible:
-                  controller.status.value == HomeStatus.ready &&
-                  (controller.data.value?.notices.isNotEmpty ?? false),
-              smallSize: 7,
-              backgroundColor: AppColors.rose,
-              child: const Icon(Icons.notifications_none_rounded),
+        if (!controller.session.allowUserSwitch) const NotificationBell(),
+        if (controller.session.allowUserSwitch)
+          Obx(
+            () => IconButton(
+              tooltip: 'Thông báo',
+              onPressed: controller.status.value == HomeStatus.ready
+                  ? () => HomeSheets.notifications(context, controller)
+                  : null,
+              icon: Badge(
+                isLabelVisible:
+                    controller.status.value == HomeStatus.ready &&
+                    (controller.data.value?.notices.isNotEmpty ?? false),
+                smallSize: 7,
+                backgroundColor: AppColors.rose,
+                child: const Icon(Icons.notifications_none_rounded),
+              ),
             ),
           ),
-        ),
       ],
     ),
   );
@@ -363,13 +372,28 @@ class HomeView extends GetView<HomeController> {
         ),
         const SizedBox(height: 24),
         SectionHeading(
-          title: 'Bảng tin nội bộ',
+          title: controller.session.allowUserSwitch
+              ? 'Bảng tin nội bộ'
+              : 'Thông báo nội bộ',
           action: 'Xem tất cả',
-          onAction: () => HomeSheets.notifications(context, controller),
+          onAction: () => controller.session.allowUserSwitch
+              ? HomeSheets.notifications(context, controller)
+              : Get.toNamed(AppRoutes.notifications),
         ),
-        if (data.notices.isEmpty)
+        if (!controller.session.allowUserSwitch)
+          AppCard(
+            child: TextButton.icon(
+              onPressed: () => Get.toNamed(AppRoutes.notifications),
+              icon: const Icon(Icons.notifications_none_rounded),
+              label: const Text('Xem thông báo'),
+            ),
+          ),
+        if (controller.session.allowUserSwitch && data.notices.isEmpty)
           const AppCard(child: Text('Chưa có thông báo mới.')),
-        for (final notice in data.notices.take(1))
+        for (final notice
+            in controller.session.allowUserSwitch
+                ? data.notices.take(1)
+                : <FeatureItem>[])
           AppCard(
             child: InkWell(
               borderRadius: BorderRadius.circular(12),

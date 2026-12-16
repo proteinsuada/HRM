@@ -15,8 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from .firebase import firebase_app
 from . import organization as org
 from . import kpi
+from . import training, notifications, employee_requests
 
-app = FastAPI(title='HRM Employee Administration')
+app = FastAPI(title='HRM Employee Administration', lifespan=notifications.lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[v.strip() for v in os.getenv('HRM_CORS_ORIGINS', '').split(',') if v.strip()],
@@ -30,7 +31,7 @@ bearer = HTTPBearer(auto_error=False)
 @app.exception_handler(RequestValidationError)
 async def validation_error(request, exc):
     # Do not echo password inputs from Pydantic validation errors.
-    return JSONResponse(status_code=422, content={'detail': 'Thông tin không hợp lệ. Kiểm tra tên đăng nhập, họ tên, mật khẩu và khu vực.'})
+    return JSONResponse(status_code=422, content={'detail': 'Thông tin không hợp lệ. Vui lòng kiểm tra các trường đã nhập.'})
 
 
 @app.exception_handler(exceptions.FirebaseError)
@@ -377,6 +378,7 @@ def delete_employee(uid: str, admin: Annotated[str, Depends(require_admin)]):
         else:
             auth.delete_user(uid, app=firebase_app())
         connection.execute('DELETE FROM assignments WHERE uid=%s', (uid,))
+        connection.execute('DELETE FROM push_devices WHERE uid=%s', (uid,))
     logger.info('employee_deleted actor=%s uid=%s', admin, uid)
     return {'deleted': True}
 
@@ -396,3 +398,6 @@ def scoped_employees(user: Annotated[SimpleNamespace, Depends(require_user)],
 
 
 app.include_router(kpi.router_for(require_user))
+app.include_router(training.router_for(require_user))
+app.include_router(notifications.router_for(require_user))
+app.include_router(employee_requests.router_for(require_user))

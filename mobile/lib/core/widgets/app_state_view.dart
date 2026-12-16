@@ -9,11 +9,13 @@ class AppStateView extends StatelessWidget {
     required this.message,
     required this.onRetry,
     this.isError = false,
+    this.retryLabel = 'Tải lại dữ liệu demo',
   });
   final String title;
   final String message;
   final VoidCallback onRetry;
   final bool isError;
+  final String retryLabel;
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
@@ -39,7 +41,7 @@ class AppStateView extends StatelessWidget {
           FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Tải lại dữ liệu demo'),
+            label: Text(retryLabel),
           ),
         ],
       ),

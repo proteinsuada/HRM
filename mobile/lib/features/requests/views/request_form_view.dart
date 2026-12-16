@@ -323,12 +323,16 @@ class _RequestFormViewState extends State<RequestFormView> {
                             label: Text(
                               controller.busy.value
                                   ? 'Đang gửi…'
-                                  : 'Gửi đơn demo',
+                                  : controller.access.session.allowUserSwitch
+                                  ? 'Gửi đơn demo'
+                                  : 'Gửi đơn',
                             ),
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            controller.isShiftRegistration
+                            !controller.access.session.allowUserSwitch
+                                ? 'Đơn được lưu và chuyển đến người có quyền duyệt. Bạn có thể theo dõi trạng thái trong Đơn của tôi.'
+                                : controller.isShiftRegistration
                                 ? 'Dữ liệu chỉ lưu trong phiên chạy. Ca đã được duyệt sẽ hiển thị trong Lịch làm việc.'
                                 : 'Dữ liệu chỉ lưu trong phiên chạy. Việc duyệt đơn demo chưa áp dụng thay đổi vào lịch hoặc bảng công.',
                             style: const TextStyle(

@@ -66,6 +66,7 @@ class RequestDraft {
     this.inMinutes,
     this.outMinutes,
     this.shiftDays = const [],
+    this.submissionKey,
   });
   final RequestKind kind;
   final DateTime date;
@@ -76,6 +77,7 @@ class RequestDraft {
   final int? inMinutes;
   final int? outMinutes;
   final List<ShiftRegistrationDay> shiftDays;
+  final String? submissionKey;
 
   /// Capture a sorted, immutable copy before starting an asynchronous write.
   RequestDraft snapshot() {
@@ -100,6 +102,7 @@ class RequestDraft {
       inMinutes: inMinutes,
       outMinutes: outMinutes,
       shiftDays: List<ShiftRegistrationDay>.unmodifiable(days),
+      submissionKey: submissionKey,
     );
   }
 }
@@ -118,6 +121,7 @@ class EmployeeRequest {
     this.reviewedBy,
     this.reviewedAt,
     this.reviewNote,
+    this.storeName = '',
   });
   final String id;
   final String ownerId;
@@ -131,6 +135,7 @@ class EmployeeRequest {
   final String? reviewedBy;
   final DateTime? reviewedAt;
   final String? reviewNote;
+  final String storeName;
 
   EmployeeRequest reviewed({
     required RequestStatus status,
@@ -150,6 +155,7 @@ class EmployeeRequest {
     reviewedBy: by,
     reviewedAt: at,
     reviewNote: note,
+    storeName: storeName,
   );
 }
 

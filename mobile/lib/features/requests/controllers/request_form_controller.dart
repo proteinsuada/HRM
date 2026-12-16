@@ -1,6 +1,8 @@
 import 'package:get/get.dart';
 import '../../../core/access/access_service.dart';
 import '../../../core/demo/demo_store.dart';
+import '../../../core/network/hrm_api_client.dart';
+import '../../../core/network/request_key.dart';
 import '../models/employee_request.dart';
 import '../repositories/request_catalog.dart';
 import '../repositories/requests_repository.dart';
@@ -24,6 +26,7 @@ class RequestFormController extends GetxController {
   final AccessService access;
   final DemoStore store;
   final RequestKind? kind;
+  final _submissionKey = newRequestKey();
   String reason = '';
   final date = DateTime(2000).obs;
   final endDate = DateTime(2000).obs;
@@ -127,6 +130,7 @@ class RequestFormController extends GetxController {
           date: date.value,
           endDate: needsEndDate ? endDate.value : null,
           reason: reason.trim(),
+          submissionKey: _submissionKey,
           shiftId: needsShift ? shiftId.value : null,
           correction: kind == RequestKind.attendanceCorrection
               ? correction.value
@@ -143,6 +147,8 @@ class RequestFormController extends GetxController {
         error.value = failure is AccessDenied
             ? failure.message
             : failure is FormatException
+            ? failure.message
+            : failure is ApiFailure
             ? failure.message
             : 'Chưa gửi được đơn. Vui lòng thử lại.';
       }

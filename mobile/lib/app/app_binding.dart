@@ -7,6 +7,7 @@ import '../features/auth/repositories/firebase_auth_repository.dart';
 import '../features/home/repositories/home_repository.dart';
 import '../features/home/repositories/mock_home_repository.dart';
 import '../features/requests/repositories/requests_repository.dart';
+import '../features/requests/repositories/api_requests_repository.dart';
 import '../features/workspace/repositories/workspace_repository.dart';
 import '../features/schedule/repositories/schedule_repository.dart';
 import '../features/timesheets/repositories/timesheets_repository.dart';
@@ -34,7 +35,9 @@ class AppBinding extends Bindings {
       );
     }
     Get.lazyPut<RequestsRepository>(
-      () => MockRequestsRepository(session, access, store),
+      () => session.allowUserSwitch
+          ? MockRequestsRepository(session, access, store)
+          : ApiRequestsRepository(session, access, store),
       fenix: true,
     );
     Get.lazyPut<WorkspaceRepository>(

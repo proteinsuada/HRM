@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../app/app_routes.dart';
+import '../../../core/access/user_session.dart';
 import '../models/employee_request.dart';
 import '../repositories/requests_repository.dart';
 import '../../../core/theme/app_colors.dart';
@@ -78,9 +79,11 @@ class CreateRequestView extends StatelessWidget {
                     ),
                   ),
                 const SizedBox(height: AppSpacing.md),
-                const Text(
-                  'Gửi đơn demo để Quản lý khu vực hoặc Giám đốc duyệt. Dữ liệu chỉ lưu trong phiên chạy.',
-                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                Text(
+                  Get.find<SessionService>().allowUserSwitch
+                      ? 'Gửi đơn demo để Quản lý khu vực hoặc Giám đốc duyệt. Dữ liệu chỉ lưu trong phiên chạy.'
+                      : 'Nhân viên gửi đơn để quản lý khu vực xem xét. Theo dõi kết quả tại Đơn của tôi.',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ],
             ),

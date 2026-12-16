@@ -4,6 +4,11 @@ from fastapi import HTTPException
 from .database import database
 
 
+def can_approve_request(claims, uid, owner_id, region_id):
+    return uid != owner_id and (claims.get('role') == 'director' or
+        (claims.get('role') == 'regionalManager' and region_id in claims.get('managedRegionIds', [])))
+
+
 def region(connection, region_id):
     row = connection.execute('SELECT * FROM regions WHERE id = %s', (region_id,)).fetchone()
     if row is None:

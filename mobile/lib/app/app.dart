@@ -14,11 +14,15 @@ import '../features/auth/views/change_password_view.dart';
 import '../features/employees/views/employee_management_view.dart';
 import '../features/organization/views/organization_view.dart';
 import '../features/kpi/views/kpi_view.dart';
+import '../features/training/views/training_view.dart';
+import '../features/training/views/training_detail_view.dart';
+import '../features/notifications/views/notifications_view.dart';
 import '../core/access/access_service.dart';
 import '../core/access/permission_middleware.dart';
 import '../features/requests/views/create_request_view.dart';
 import '../features/requests/views/request_form_view.dart';
 import '../features/requests/views/requests_view.dart';
+import '../features/requests/views/request_detail_view.dart';
 import '../features/requests/bindings/requests_binding.dart';
 import '../features/workspace/bindings/workspace_binding.dart';
 import '../features/workspace/models/workspace_module.dart';
@@ -45,6 +49,28 @@ class HrmApp extends StatelessWidget {
         ? AppRoutes.home
         : AppRoutes.login,
     getPages: [
+      GetPage(
+        name: '${AppRoutes.requestDetail}/:requestId',
+        page: () =>
+            RequestDetailView(requestId: Get.parameters['requestId'] ?? ''),
+        middlewares: [AuthMiddleware()],
+      ),
+      GetPage(
+        name: AppRoutes.training,
+        page: () => const TrainingView(),
+        middlewares: [PermissionMiddleware(AppPermission.viewTraining)],
+      ),
+      GetPage(
+        name: '${AppRoutes.training}/:courseId',
+        page: () =>
+            TrainingDetailView(courseId: Get.parameters['courseId'] ?? ''),
+        middlewares: [PermissionMiddleware(AppPermission.viewTraining)],
+      ),
+      GetPage(
+        name: AppRoutes.notifications,
+        page: () => const NotificationsView(),
+        middlewares: [AuthMiddleware()],
+      ),
       GetPage(
         name: AppRoutes.kpi,
         page: () => const KpiView(),

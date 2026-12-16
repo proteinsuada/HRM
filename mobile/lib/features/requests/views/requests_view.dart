@@ -40,6 +40,9 @@ class RequestsView extends StatelessWidget {
                   message: 'Vui lòng thử lại.',
                   onRetry: controller.load,
                   isError: true,
+                  retryLabel: controller.access.session.allowUserSwitch
+                      ? 'Tải lại dữ liệu demo'
+                      : 'Thử lại',
                 );
               }
               final visible = controller.visibleRequests;
@@ -99,6 +102,8 @@ class RequestsView extends StatelessWidget {
                                   Text(
                                     '${request.ownerName} • ${request.regionName}',
                                   ),
+                                  if (request.storeName.isNotEmpty)
+                                    Text(request.storeName),
                                   Text(
                                     request.draft.kind ==
                                             RequestKind.shiftRegistration

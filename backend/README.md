@@ -149,9 +149,10 @@ old placement data in Firebase tokens. Stores with employees cannot be left
 without a region. Old accounts without directory assignments retain their
 legacy login profile; new accounts require valid directory assignments.
 
-Account management uses real Firebase identities; organization data and
-assignments are persisted on the backend. Other HR business
-screens still use the existing in-memory demo repositories.
+Account management uses real Firebase identities. Organization assignments,
+monthly KPI, training attendance, employee requests, private inbox notifications
+and push delivery jobs are persisted in PostgreSQL. Other HR business screens
+still use the existing in-memory demo repositories.
 
 ## Checks
 
@@ -190,3 +191,102 @@ regions, stores and employee/manager accounts; checks assignment, store transfer
 login, edit/delete, reference protection, scope and locking; and removes only
 that test data in `finally`.
 The initial administrator bootstrap is documented in `tools/README.md`.
+
+## Training and notifications
+
+In the app, open **Đào tạo**. Directors publish company-wide courses using the
+plus button, and see participation by region/store with name and status filters.
+Managers can confirm or undo participation only for active employees currently
+assigned to their region; employees read course details and their own status.
+Times are entered/displayed in Vietnam time and stored as PostgreSQL timestamptz.
+
+`GET/POST /api/training`, `GET /api/training/{id}`, and
+`PATCH /api/training/{id}/attendance/{uid}` require a verified active Firebase
+account. The PATCH body is `{"attended":true}` or false. Creation requires a
+stable `request_id` (16–80 letters/digits/underscores/hyphens) for idempotency.
+Lists support `limit`/`offset`; the app loads additional pages on demand.
+Attendance snapshots and a separate change audit survive account/store deletion.
+New active employees appear in existing courses as unconfirmed. After transfers,
+the current manager can manage attendance; prior confirmation evidence remains.
+Director totals include archived employees whose training records were retained.
+
+Publishing atomically creates private inbox records and push delivery jobs for
+other active accounts, including employees and managers. The author's inbox is
+not notified. The bell polls unread counts every 30 seconds and on resume/FCM
+foreground messages. Read state is stored on the server across devices. Inbox
+routes are `/api/notifications`, `/{id}/read`, and `/read-all` (PATCH for reads).
+
+Push uses **Firebase Cloud Messaging**, with private installation registration
+under `/api/notifications/devices` (POST/DELETE). There are no public topic
+subscriptions. The client uses Firebase Messaging registration/onRegistered
+and the backend sends to FIDs through the Admin SDK. On logout the installation
+is unregistered. Changing account removes pending deliveries owned by the old
+account. The background API worker checks account status before sending, drops
+expired installations, and retries temporary failures up to six attempts. The
+outbox survives API restarts; an FCM outage does not discard courses or inbox
+notifications. Delivery is at least once; notification tags limit duplicate
+display if a worker stops after sending but before committing its transaction.
+
+For browser push, go to Firebase Console → Project settings → Cloud Messaging →
+Web Push certificates → Generate key pair. Set **only the Public key** as
+`FIREBASE_WEB_VAPID_KEY` in the ignored `backend/.env`, then restart the API.
+Never put the private VAPID key in Flutter or commit it. The web service worker
+`mobile/web/firebase-messaging-sw.js` uses the same Firebase project/SDK as the
+client. Serve the app over HTTPS (localhost is allowed for development).
+Tap **Thông báo → Bật thông báo đẩy** and grant browser/phone permission.
+Android permission declarations and background handler are included; Android
+does not need the web VAPID setting. iOS Firebase/APNs is not configured.
+
+On a physical phone the API must also be reachable: build with
+`--dart-define=HRM_API_BASE_URL=https://YOUR_API_HOST` (the default emulator
+address `10.0.2.2` does not reach this PC from a physical device). Keep the API
+running so new courses can be saved and pending pushes dispatched. Actual push
+delivery requires a supported browser/Android device with notification permission
+and a registered installation; unit tests mock FCM transport and do not send
+notifications to real employees.
+
+## Employee requests and manager alerts
+
+Real sessions now send requests to PostgreSQL through `POST /api/requests`.
+The existing five request kinds are supported: shift registration, leave,
+shift change, attendance correction and overtime. A stable `submission_key`
+on each form prevents network retries from creating duplicate requests or
+duplicate notifications. Date/time/shift details are validated on the server;
+client-supplied employee identities, status and notification recipients are
+rejected. Owner, store and region are resolved from the authenticated account.
+
+When an employee submits a request, all active regional managers currently
+responsible for that region receive a private **Đơn từ mới cần duyệt** inbox
+notification. Request alerts are in-app only, even on devices registered for
+push; no FCM delivery jobs are created for requests. The inbox entry opens
+`/requests/detail/{id}` directly. Notification bodies contain the
+employee name, request type and store; the private reason is shown only after
+the server authorizes access to request detail.
+
+`GET /api/requests` lists the caller's own requests. With `?approvals=true`,
+regional managers see requests for their assigned regions and directors see
+all requests. Lists support `limit`/`offset`. `GET /api/requests/{id}` checks
+ownership or approval scope. `PATCH /api/requests/{id}/review` accepts
+`{"approve":true,"note":""}` or false with a rejection reason of at least five
+characters. Self approval is forbidden. A row lock ensures only one reviewer
+can process a pending request. Reviewing marks the associated alerts read for
+all recipients. Inbox reads recheck the manager's current role/region so stale
+permissions cannot expose requests. Migration `0005_request_in_app_only`
+cancels pending request pushes from earlier versions while keeping inbox
+records and training deliveries. The worker also discards any legacy request
+delivery that remains queued. Training push notifications retain their existing behavior.
+
+The request retains the store/region snapshot from submission for review and
+history. If no active manager is assigned to that region, the request is still
+saved and visible in the director's approval list. Manager/director submissions
+remain supported, but this change sends new-request alerts for employee
+submissions only. The saved approval status is authoritative; backend integration
+with work schedules and attendance records is separate.
+
+The demo session keeps its in-memory workflow. In a real session, the app polls
+request lists every 30 seconds and reloads on resume. To test across accounts,
+sign into an employee account and a manager account on separate browsers/devices,
+open the manager's inbox, and submit a new employee request. No device push
+permission is required for request alerts. Tests use
+isolated PostgreSQL schemas and mock FCM delivery rather than notifying real
+employees.

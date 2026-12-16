@@ -58,7 +58,11 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
             // Observe changes while open and drop stale details after account changes.
             controller.store.changes.value;
             final request =
-                controller.store.requests[widget.request.id] ?? widget.request;
+                controller.requests.firstWhereOrNull(
+                  (r) => r.id == widget.request.id,
+                ) ??
+                controller.store.requests[widget.request.id] ??
+                widget.request;
             final canRead = controller.approvals
                 ? controller.access.allows(
                     AppPermission.approveRequests,
@@ -104,6 +108,8 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                 const SizedBox(height: 12),
                 Text('Mã đơn: ${request.id}'),
                 Text('Người tạo: ${request.ownerName} • ${request.regionName}'),
+                if (request.storeName.isNotEmpty)
+                  Text('Điểm bán: ${request.storeName}'),
                 if (request.draft.kind == RequestKind.shiftRegistration) ...[
                   const SizedBox(height: 16),
                   Text(
