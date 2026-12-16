@@ -20,6 +20,7 @@ class TrainingCourse {
     required this.title,
     required this.description,
     this.scheduledAt,
+    this.endsAt,
     this.location = '',
     this.trainer = '',
     this.createdByName = '',
@@ -32,6 +33,7 @@ class TrainingCourse {
     title: v['title'] as String,
     description: v['description'] as String,
     scheduledAt: DateTime.tryParse(v['scheduled_at'] as String? ?? ''),
+    endsAt: DateTime.tryParse(v['ends_at'] as String? ?? ''),
     location: v['location'] as String? ?? '',
     trainer: v['trainer'] as String? ?? '',
     createdByName: v['created_by_name'] as String? ?? '',
@@ -40,7 +42,7 @@ class TrainingCourse {
     myAttended: v['my_attended'] as bool? ?? false,
   );
   final String id, title, description, location, trainer, createdByName;
-  final DateTime? scheduledAt;
+  final DateTime? scheduledAt, endsAt;
   final int total, attended;
   final bool myAttended;
 }
@@ -95,6 +97,7 @@ abstract class TrainingRepository {
   Future<TrainingDetail> detail(String id);
   Future<String> create(Map<String, dynamic> body);
   Future<void> confirm(String id, String uid, bool attended);
+  Future<void> finish(String id, DateTime endsAt);
 }
 
 class ApiTrainingRepository implements TrainingRepository {
@@ -138,6 +141,15 @@ class ApiTrainingRepository implements TrainingRepository {
       'PATCH',
       '/api/training/${Uri.encodeComponent(id)}/attendance/${Uri.encodeComponent(uid)}',
       body: {'attended': attended},
+    );
+  }
+
+  @override
+  Future<void> finish(String id, DateTime endsAt) async {
+    await _api.request(
+      'POST',
+      '/api/training/${Uri.encodeComponent(id)}/finish',
+      body: {'ends_at': endsAt.toUtc().toIso8601String()},
     );
   }
 }

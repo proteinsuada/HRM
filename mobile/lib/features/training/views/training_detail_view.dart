@@ -4,6 +4,7 @@ import '../../../core/network/hrm_api_client.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../repositories/training_repository.dart';
+import '../../sales/views/sales_dialog.dart';
 
 class TrainingDetailView extends StatefulWidget {
   const TrainingDetailView({
@@ -99,6 +100,43 @@ class _TrainingDetailViewState extends State<TrainingDetailView> {
     }
   }
 
+  Future<void> _finish() async {
+    if (_loading || _savingUid != null) return;
+    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+    final date = await showDatePicker(
+      context: context,
+      helpText: 'Ngày kết thúc khóa học',
+      initialDate: now,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(now.year, now.month, now.day),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: now.hour, minute: now.minute),
+    );
+    if (time == null || !mounted) return;
+    final ended = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      time.hour - 7,
+      time.minute,
+    );
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => SalesActionDialog(
+        title: 'Kết thúc khóa đào tạo',
+        message:
+            'Kết thúc lúc ${trainingDate(ended)}.\nQuản lý vẫn có thể cập nhật xác nhận tham gia sau khi khóa học kết thúc.',
+        actionLabel: 'Ghi nhận kết thúc',
+        onConfirm: (_) => _repo.finish(widget.courseId, ended),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -186,6 +224,15 @@ class _TrainingDetailViewState extends State<TrainingDetailView> {
               Text(trainingDate(course.scheduledAt)),
               if (course.scheduledAt != null)
                 const Text('Giờ Việt Nam (GMT+7)'),
+              if (course.endsAt != null)
+                Text('Kết thúc: ${trainingDate(course.endsAt)}')
+              else if (data.role == 'director')
+                TextButton.icon(
+                  key: const Key('finish-training'),
+                  onPressed: _loading || _savingUid != null ? null : _finish,
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('Ghi nhận kết thúc khóa học'),
+                ),
               if (course.location.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

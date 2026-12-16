@@ -14,6 +14,10 @@ import '../features/auth/views/change_password_view.dart';
 import '../features/employees/views/employee_management_view.dart';
 import '../features/organization/views/organization_view.dart';
 import '../features/kpi/views/kpi_view.dart';
+import '../features/sales/views/sales_view.dart';
+import '../features/sales/views/products_view.dart';
+import '../features/sales/views/payroll_revenue_view.dart';
+import '../features/payroll/views/payroll_view.dart';
 import '../features/training/views/training_view.dart';
 import '../features/training/views/training_detail_view.dart';
 import '../features/notifications/views/notifications_view.dart';
@@ -49,6 +53,25 @@ class HrmApp extends StatelessWidget {
         ? AppRoutes.home
         : AppRoutes.login,
     getPages: [
+      GetPage(
+        name: AppRoutes.sales,
+        page: () => SalesView(
+          initialMonth: DateTime.tryParse('${Get.parameters['month']}-01'),
+        ),
+        middlewares: [PermissionMiddleware(AppPermission.viewKpi)],
+      ),
+      GetPage(
+        name: AppRoutes.products,
+        page: () => const ProductsView(),
+        middlewares: [PermissionMiddleware(AppPermission.viewKpi)],
+      ),
+      GetPage(
+        name: AppRoutes.confirmedRevenue,
+        page: () => PayrollRevenueView(
+          initialMonth: DateTime.tryParse('${Get.parameters['month']}-01'),
+        ),
+        middlewares: [PermissionMiddleware(AppPermission.viewKpi)],
+      ),
       GetPage(
         name: '${AppRoutes.requestDetail}/:requestId',
         page: () =>
@@ -138,10 +161,20 @@ class HrmApp extends StatelessWidget {
               : module == WorkspaceModule.employees &&
                     !Get.find<SessionService>().allowUserSwitch
               ? const EmployeeManagementView()
+              : (module == WorkspaceModule.payroll ||
+                        module == WorkspaceModule.closePayroll) &&
+                    !Get.find<SessionService>().allowUserSwitch
+              ? const PayrollView()
               : module == WorkspaceModule.timesheets
               ? const TimesheetsView()
               : WorkspaceView(module: module),
-          binding: module == WorkspaceModule.timesheets
+          binding:
+              Get.isRegistered<SessionService>() &&
+                  !Get.find<SessionService>().allowUserSwitch &&
+                  (module == WorkspaceModule.payroll ||
+                      module == WorkspaceModule.closePayroll)
+              ? null
+              : module == WorkspaceModule.timesheets
               ? TimesheetsBinding()
               : WorkspaceBinding(module),
           middlewares: [PermissionMiddleware(module.permission)],

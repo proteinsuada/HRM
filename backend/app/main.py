@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from .firebase import firebase_app
 from . import organization as org
 from . import kpi
-from . import training, notifications, employee_requests
+from . import training, notifications, employee_requests, sales, payroll
 
 app = FastAPI(title='HRM Employee Administration', lifespan=notifications.lifespan)
 app.add_middleware(
@@ -401,3 +401,5 @@ app.include_router(kpi.router_for(require_user))
 app.include_router(training.router_for(require_user))
 app.include_router(notifications.router_for(require_user))
 app.include_router(employee_requests.router_for(require_user))
+app.include_router(sales.router_for(require_user))
+app.include_router(payroll.router_for(require_user))

@@ -192,12 +192,6 @@ class MockHomeRepository implements HomeRepository {
                   'Xem báo cáo theo phạm vi được cấp.',
                   permission: AppPermission.viewReports,
                 ),
-                const FeatureItem(
-                  HomeFeature.closePayroll,
-                  'Chốt lương',
-                  'Chốt kỳ lương demo.',
-                  permission: AppPermission.closePayroll,
-                ),
               ]
               .where(
                 (item) =>

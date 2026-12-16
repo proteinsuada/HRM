@@ -5,7 +5,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from firebase_admin import auth
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from datetime import datetime, timezone
+from psycopg.types.json import Jsonb
 
 from . import organization as org
 from .firebase import firebase_app
@@ -19,6 +21,7 @@ class NewCourse(BaseModel):
     title: str = Field(min_length=3, max_length=160)
     description: str = Field(min_length=1, max_length=8000)
     scheduled_at: AwareDatetime | None = None
+    ends_at: AwareDatetime | None = None
     location: str = Field(default='', max_length=240)
     trainer: str = Field(default='', max_length=120)
 
@@ -26,6 +29,17 @@ class NewCourse(BaseModel):
     @classmethod
     def trim(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode='after')
+    def valid_end(self):
+        if self.ends_at and self.scheduled_at and self.ends_at < self.scheduled_at:
+            raise ValueError('End must be after the scheduled start.')
+        return self
+
+
+class CourseEnd(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    ends_at: AwareDatetime
 
 
 class AttendanceInput(BaseModel):
@@ -157,15 +171,16 @@ def create_course(user, body):
     course_id = str(uuid4())
     with org.database() as connection:
         # Network retries cannot publish the same form twice.
+        connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('payroll:training',))
         connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('training-create:'+user.uid+':'+body.request_id,))
         existing = connection.execute('SELECT * FROM training_courses WHERE created_by=%s AND request_id=%s', (user.uid, body.request_id)).fetchone()
         if existing:
-            if any(existing[key] != getattr(body, key) for key in ('title','description','scheduled_at','location','trainer')):
+            if any(existing[key] != getattr(body, key) for key in ('title','description','scheduled_at','ends_at','location','trainer')):
                 raise HTTPException(409, 'Lần gửi trước đã tạo khóa học. Hãy quay lại danh sách để kiểm tra trước khi tạo khóa khác.')
             return {'id': existing['id']}
-        connection.execute('''INSERT INTO training_courses(id,request_id,title,description,scheduled_at,location,trainer,created_by,created_by_name)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
-            (course_id,body.request_id,body.title,body.description,body.scheduled_at,body.location,body.trainer,user.uid,director.name))
+        connection.execute('''INSERT INTO training_courses(id,request_id,title,description,scheduled_at,ends_at,location,trainer,created_by,created_by_name)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+            (course_id,body.request_id,body.title,body.description,body.scheduled_at,body.ends_at,body.location,body.trainer,user.uid,director.name))
         for uid, person in people.items():
             if person['role'] == 'employee':
                 connection.execute('''INSERT INTO training_attendance(course_id,employee_uid,employee_name,region_id,region_name,store_id,store_name)
@@ -178,6 +193,26 @@ def create_course(user, body):
                 connection.execute('''INSERT INTO push_deliveries(notification_id,device_id)
                     SELECT %s,id FROM push_devices WHERE uid=%s''', (notification_id,uid))
     return {'id': course_id}
+
+
+def finish(user, course_id, ends_at):
+    with org.database() as connection:
+        connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (user.uid,))
+        director = fresh_person(user.uid)
+        if director.claims['role'] != 'director':
+            raise HTTPException(403,'Chỉ giám đốc được ghi nhận kết thúc khóa đào tạo.')
+        connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('payroll:training',))
+        course = get_course(connection,course_id)
+        if ends_at > datetime.now(timezone.utc) or (course['scheduled_at'] and ends_at < course['scheduled_at']):
+            raise HTTPException(422,'Thời gian kết thúc phải sau thời gian bắt đầu và không vượt quá hiện tại.')
+        if course['ends_at'] is not None:
+            if course['ends_at'] != ends_at:
+                raise HTTPException(409,'Khóa học đã có thời gian kết thúc. Hãy tải lại dữ liệu.')
+            return {'updated':True}
+        connection.execute('UPDATE training_courses SET ends_at=%s WHERE id=%s',(ends_at,course_id))
+        connection.execute('INSERT INTO payroll_events(event,actor_uid,details) VALUES(%s,%s,%s)',
+            ('training_finished',user.uid,Jsonb({'course_id':course_id,'ends_at':ends_at.isoformat()})))
+    return {'updated':True}
 
 
 def confirm(user, course_id, uid, attended):
@@ -228,5 +263,9 @@ def router_for(require_user):
     @router.patch('/{course_id}/attendance/{uid}')
     def attendance(course_id: str, uid: str, body: AttendanceInput, user: User):
         return confirm(user, course_id, uid, body.attended)
+
+    @router.post('/{course_id}/finish')
+    def finish_course(course_id: str, body: CourseEnd, user: User):
+        return finish(user, course_id, body.ends_at)
 
     return router

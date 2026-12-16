@@ -290,3 +290,183 @@ open the manager's inbox, and submit a new employee request. No device push
 permission is required for request alerts. Tests use
 isolated PostgreSQL schemas and mock FCM delivery rather than notifying real
 employees.
+
+## Product sales and confirmed revenue
+
+Open **KPI bán hàng** in a real session. Directors use **Danh mục sản phẩm** to
+create unique SKU codes, names and whole-VND prices, update prices, or mark
+products as no longer sold. Codes are immutable. Product versions protect
+against overwriting another director's changes. Staff see active products.
+
+Employees open **Đơn bán hàng → Lập đơn bán**, select products and quantities,
+and optionally record an external invoice number. The server takes the employee,
+store and region from the authenticated organization assignment and calculates
+all line amounts and totals from locked catalog prices. Submitted unit prices,
+employee IDs or totals are rejected. An order saves product name/code, version
+and unit-price snapshots; later catalog changes do not reprice existing orders.
+The price is the catalog price when the order is recorded, including when the
+sale date is entered for an earlier month. No discount/tax rules are
+applied separately. Amounts are whole VND.
+
+Each form has a stable idempotency key. A supplied external invoice number must
+be unique among active orders at that store. Before an order is confirmed, an
+employee can cancel their own order with a reason; managers can cancel orders
+at stores they manage and directors can cancel company orders. Cancelled
+orders and their history remain available and no longer count toward revenue.
+A corrected invoice can be entered again after its original order is cancelled.
+
+The KPI screen and home card display recorded revenue divided by the user's
+monthly target, including percentages above 100%. Employees see personal
+sales; managers see their KPI region's sales; directors see company sales from
+the underlying orders. Company revenue is not calculated by summing managers'
+totals, which avoids double counting when managers share a region. KPI
+recipients also show their sales. Revenue not yet confirmed is provisional.
+Order store/region labels are snapshots, so later transfers do not reattribute
+previous sales. Management access to store details and confirmation uses the
+store's current region assignment.
+
+Managers use **Doanh thu điểm bán** to confirm revenue at any time, including
+the current month. Open an order and select **Chốt đơn bán**, or select
+**Chốt tất cả** on an employee's card to confirm that employee's
+currently pending orders at the store in the selected month. A revision check
+prevents a bulk confirmation from using a stale total after a concurrent change.
+Only confirmed orders are locked against cancellation. Further orders can still
+be entered for the same employee/store/month and confirmed later. Totals show
+recorded, confirmed and pending revenue; confirmed orders are never counted twice.
+Only the manager currently responsible for the store can confirm. Directors can
+revoke a single order's confirmation with a reason, or revoke all confirmations
+at a store for the month. Immutable confirmation batches, included order IDs,
+employee totals and audit records remain available after revocation.
+
+**Doanh thu đã chốt** shows the current confirmed revenue inputs by employee
+and store. Employees read only their own inputs; managers read stores in their
+region; directors read all inputs. Payroll uses the source `confirmation_ids` and
+`order_ids`: revoking one order removes only that order from the current eligible
+revenue, while already finalized salary statements retain their original sources.
+
+API routes: `GET/POST /api/products`, `PATCH /api/products/{id}`,
+`GET/POST /api/sales/orders`, `GET /api/sales/orders/{id}`,
+`POST /api/sales/orders/{id}/cancel`, `POST /api/sales/orders/{id}/confirm`,
+`POST /api/sales/orders/{id}/reopen`, `GET /api/sales/summary?month=YYYY-MM`,
+`GET /api/sales/stores/{id}?month=YYYY-MM`,
+`POST /api/sales/stores/{id}/employees/{uid}/confirm`,
+`POST /api/sales/stores/{id}/reopen`, and
+`GET /api/sales/payroll-input?month=YYYY-MM`. Product changes, orders,
+cancellations and confirmations are audited. Migration `0006_sales_revenue`
+adds the catalog, ledger and revenue snapshots to PostgreSQL. Migration
+`0007_order_confirmations` changes confirmation to individual orders, preserving
+previously valid monthly confirmations and their zero-sales acknowledgements.
+Apply it with the old API stopped. The legacy store `/confirm` API confirms only
+currently pending orders and no longer locks the month. Downgrade is blocked
+after using partial confirmations because the old model cannot represent them.
+
+## Monthly salary policies and statements
+
+Real accounts open **Bảng lương** (or **Chốt lương** for supervisors). The formula
+for sales employees is **tenure-based base salary + confirmed monthly revenue ×
+store commission rate − personal monthly penalty**. It does not yet include tax,
+insurance, attendance proration, or other statutory/contractual additions.
+Manager salary has its own policy described below. Director personal salary is
+not inferred from sales-staff or manager rules.
+
+Directors open **Bảng lương → Cấu hình lương nhân viên**, choose the month, then configure:
+
+- **Chính sách:** salary tiers beginning at 0 months, distinct minimum tenure
+  thresholds, whole-VND base salary, and A/B/C commission percentages. Rates have
+  up to two decimal places in percent and are stored as integer basis points.
+- **Cấp điểm bán:** classify stores A/B/C for that month's policy. An employee
+  with sales at several stores receives separate commissions using the relevant
+  grade of each store. Commission is rounded half up to VND per store, then summed.
+- **Nhân viên:** record each employee's actual start date and personal monthly
+  penalty/reason. Penalties default to 0 VND. A positive amount requires a reason
+  of at least five characters. Complete calendar
+  months are evaluated at the last day of the salary month; the highest attained
+  threshold determines base salary. Missing tenure, policy or grade is shown as a
+  blocking configuration issue instead of inventing salary defaults.
+
+Policies are immutable versions for an explicit month. A previous month's policy
+can be copied, but must be saved to apply. Changing a policy or start date
+recalculates drafts and never rewrites finalized salary statements.
+
+Training attendance and course completion continue to be tracked independently.
+New salary calculations do not automatically deduct money for training absence.
+Directors enter a separate monthly amount and reason for each employee. Copying
+an employee policy into a new month copies tiers, rates and store grades and
+starts personal penalties at zero. Archived salary statements created under the
+old training-deduction formula retain their original calculation and explanation.
+
+Employees see only their own salary; managers see their own manager salary and
+their currently assigned region's sales staff; directors see staff, managers and
+archived finalized statements. Managers cannot read other managers' salaries.
+Managers or directors inspect salary details and finalize each employee after
+month end, once pending sales have been confirmed or cancelled. A preview hash
+prevents a stale close after sales, tenure, rates or personal penalties change. Transaction
+locks serialize concurrent closes and source changes. Finalized snapshots retain
+the policy/version, tier, store breakdown, source orders/confirmations, personal
+penalty/reason and calculation. Only directors reopen with a reason; previous versions
+remain archived. This operation calculates and records salaries, not bank payments.
+
+Migration `0008_payroll` adds salary policies, tenure profiles, statements, audit
+events and optional training end times. It creates no sample salaries and does
+not infer employment dates or store grades from account creation.
+
+API: `GET /api/payroll?month=YYYY-MM`, `GET/POST /api/payroll/settings`,
+`PATCH /api/payroll/profiles/{uid}`,
+`GET /api/payroll/employees/{uid}?month=YYYY-MM`,
+`POST /api/payroll/employees/{uid}/close`,
+`POST /api/payroll/employees/{uid}/reopen`, and
+`POST /api/training/{id}/finish`.
+
+### Regional manager salary
+
+Directors open **Bảng lương → Cấu hình lương quản lý** and choose a month. This
+policy has independent tenure salary tiers for managers and one common commission
+percentage applying to every manager. Each manager has a separate monthly penalty
+amount and penalty reason, defaulting to zero when none is entered.
+A positive penalty requires a reason of at least five characters. Start dates
+are recorded on the manager's card using the same versioned tenure profiles.
+No salary amount or manager commission rate is guessed when configuration is missing.
+
+The formula is **manager tenure salary + total confirmed regional revenue ×
+manager commission rate − manually configured monthly penalty**. The revenue
+comes from all active, confirmed orders at all stores currently assigned to the
+manager's region(s), counted once per order. Store A/B/C grades are for sales
+staff, not manager commissions. Manager commission is rounded half up to VND
+once after adding the stores' revenue. Training deductions are not automatically
+applied to managers. Penalties must be entered by a director for each month.
+Copying a prior month's manager policy copies tiers and percentages and resets
+penalties/reasons to zero/empty for the new month.
+
+Managers read their own salary and its region/store breakdown; only directors
+configure, finalize or reopen manager salary. Staff payroll permissions are
+unchanged. A manager's scope is resolved from current assignment when calculating
+a draft, and the finalized snapshot preserves that scope, source orders,
+commission rate and penalty reason. Month-end, pending-sale and stale-preview
+checks also apply to managers. Region membership and source sales are locked
+during finalization; a concurrent store-membership change requires a reload.
+
+Migration `0009_manager_payroll` adds `manager_payroll_policies` without rewriting
+employee policies or finalized statements. It creates no sample manager policies
+or salaries. Downgrade is blocked once manager financial settings exist. Manager
+setup uses `GET/POST /api/payroll/manager-settings`; shared tenure and statement
+endpoints accept manager UIDs with the director-only write restrictions above.
+
+Current policy settings are stored as immutable JSON schema version 2 in the
+existing PostgreSQL policy tables. Employee settings contain an `employees` map
+of UID to `{penalty, penalty_reason}`. Manager settings contain one top-level
+`rate_bps` and a `managers` map of personal penalties/reasons. Per-manager rate
+overrides and the old automatic `training_penalty` input are rejected.
+
+Legacy policy records are preserved. Setup reads provide a reviewable version
+with `requires_review=true`; directors must save the month to append the new
+format before finalizing additional salaries. If all old manager rates agree,
+that rate is suggested; if they differ, the common-rate field is left blank for
+the director to choose. No conflicting financial rate is selected automatically.
+Employee automatic training fees are not copied into personal penalties.
+Finalized snapshots are never recalculated by this transition. No database schema
+migration or automatic creation of replacement financial policies is needed.
+
+Before using training deductions for actual wage payments in Vietnam, review the
+applicable employment rules: Article 127(2) prohibits monetary fines or wage cuts
+as disciplinary measures, including cuts to revenue-based wage components.
+See [the Ministry of Home Affairs explanation](https://baochinhphu.vn/cong-ty-co-duoc-phep-xu-phat-bang-hinh-thuc-tru-luong-doanh-thu-102261130100437976.htm).

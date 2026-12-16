@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import '../../../app/app_routes.dart';
 import '../../../core/access/user_session.dart';
 import '../../../core/network/hrm_api_client.dart';
 import '../../../core/widgets/app_card.dart';
@@ -89,6 +90,12 @@ class _KpiViewState extends State<KpiView> {
     _load();
   }
 
+  Future<void> _open(String route) async {
+    if (_loading || _editing) return;
+    await Get.toNamed('$route?month=$_monthKey');
+    if (mounted) await _load();
+  }
+
   Future<void> _edit([KpiRecipient? recipient]) async {
     final data = _data;
     if (_editing || _loading || data == null || data.role == 'employee') return;
@@ -152,6 +159,31 @@ class _KpiViewState extends State<KpiView> {
           key: const Key('kpi-total'),
           style: Theme.of(context).textTheme.headlineSmall,
         ),
+        const Divider(height: 28),
+        const Text('Doanh thu đã ghi nhận'),
+        Text(
+          kpiMoney(data.revenue),
+          key: const Key('kpi-revenue'),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          data.completionPercent == null
+              ? 'Chưa có KPI để tính tỷ lệ hoàn thành.'
+              : 'Đạt ${data.completionPercent!.toStringAsFixed(1)}% KPI tháng',
+          key: const Key('kpi-progress'),
+        ),
+        if (data.total > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: LinearProgressIndicator(
+              value: (data.revenue / data.total).clamp(0.0, 1.0).toDouble(),
+              minHeight: 7,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        Text('Doanh thu đã chốt: ${kpiMoney(data.confirmedRevenue)}'),
+        const Text('Doanh thu chưa chốt là số tạm tính.'),
         if (data.role != 'employee') ...[
           const SizedBox(height: 12),
           Text('Đã phân bổ: ${kpiMoney(data.allocated)}'),
@@ -191,6 +223,9 @@ class _KpiViewState extends State<KpiView> {
           Text(data.role == 'director' ? row.regionName : row.storeName),
           const SizedBox(height: 8),
           Text('KPI: ${kpiMoney(row.amount)}'),
+          Text(
+            'Đã bán: ${kpiMoney(row.revenue)}${row.completionPercent == null ? '' : ' • ${row.completionPercent!.toStringAsFixed(1)}%'}',
+          ),
           if (data.role == 'director')
             Text('Đã chia cho nhân viên: ${kpiMoney(row.allocated)}'),
           if (!row.available)
@@ -257,6 +292,39 @@ class _KpiViewState extends State<KpiView> {
                     ),
                   if (data != null) ...[
                     _summary(data),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _loading || _editing
+                              ? null
+                              : () => _open(AppRoutes.sales),
+                          icon: const Icon(Icons.point_of_sale_outlined),
+                          label: Text(
+                            data.role == 'employee'
+                                ? 'Đơn bán hàng'
+                                : 'Doanh thu điểm bán',
+                          ),
+                        ),
+                        if (data.role == 'director')
+                          OutlinedButton.icon(
+                            onPressed: _loading || _editing
+                                ? null
+                                : () => _open(AppRoutes.products),
+                            icon: const Icon(Icons.inventory_2_outlined),
+                            label: const Text('Danh mục sản phẩm'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _loading || _editing
+                              ? null
+                              : () => _open(AppRoutes.confirmedRevenue),
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: const Text('Doanh thu đã chốt'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 24),
                     if (data.role == 'employee') ...[
                       for (final source in data.sources)

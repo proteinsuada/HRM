@@ -17,6 +17,8 @@ class KpiRecipient {
     required this.amount,
     required this.allocated,
     required this.available,
+    this.revenue = 0,
+    this.confirmedRevenue = 0,
   });
   factory KpiRecipient.fromJson(Map<String, dynamic> value) => KpiRecipient(
     uid: value['uid'] as String,
@@ -26,10 +28,14 @@ class KpiRecipient {
     amount: (value['amount'] as num).toInt(),
     allocated: (value['allocated'] as num).toInt(),
     available: value['available'] as bool,
+    revenue: (value['revenue'] as num?)?.toInt() ?? 0,
+    confirmedRevenue: (value['confirmed_revenue'] as num?)?.toInt() ?? 0,
   );
   final String uid, name, regionName, storeName;
   final int amount, allocated;
   final bool available;
+  final int revenue, confirmedRevenue;
+  double? get completionPercent => amount > 0 ? revenue * 100 / amount : null;
 }
 
 class KpiSource {
@@ -59,6 +65,8 @@ class MonthlyKpi {
     required this.remaining,
     this.recipients = const [],
     this.sources = const [],
+    this.revenue = 0,
+    this.confirmedRevenue = 0,
   });
   factory MonthlyKpi.fromJson(Map<String, dynamic> value) => MonthlyKpi(
     month: value['month'] as String,
@@ -73,12 +81,16 @@ class MonthlyKpi {
     sources: (value['sources'] as List)
         .map((r) => KpiSource.fromJson(r as Map<String, dynamic>))
         .toList(),
+    revenue: (value['revenue'] as num?)?.toInt() ?? 0,
+    confirmedRevenue: (value['confirmed_revenue'] as num?)?.toInt() ?? 0,
   );
   final String month, role;
   final bool exists;
   final int total, allocated, remaining;
   final List<KpiRecipient> recipients;
   final List<KpiSource> sources;
+  final int revenue, confirmedRevenue;
+  double? get completionPercent => total > 0 ? revenue * 100 / total : null;
 }
 
 abstract class KpiRepository {

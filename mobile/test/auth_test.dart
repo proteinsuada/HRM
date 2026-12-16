@@ -33,6 +33,18 @@ void main() {
   });
   tearDown(() => Get.reset());
 
+  testWidgets(
+    'App initializes its session before any workspace route binding is used',
+    (tester) async {
+      expect(Get.isRegistered<SessionService>(), isFalse);
+      await tester.pumpWidget(const HrmApp());
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginView), findsOneWidget);
+      expect(Get.isRegistered<SessionService>(), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'Credentials map to the account role, invalid passwords cannot establish a session',
     () async {

@@ -9,6 +9,7 @@ from firebase_admin import auth
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import organization as org
+from . import sales
 from .firebase import firebase_app
 
 MAX_AMOUNT = 1_000_000_000_000_000
@@ -75,6 +76,10 @@ def amount_sum(connection, query, params):
     return int(connection.execute(query, params).fetchone()['total'])
 
 
+def progress(metrics,target):
+    return {**metrics,'completion_percent':round(metrics['revenue']*100/target,2) if target else None}
+
+
 def view(user, month):
     claims = org.effective_claims(user.uid, user.claims)
     role = claims.get('role')
@@ -95,6 +100,9 @@ def view(user, month):
             total = plan['total'] if plan else 0
             allocated = sum(row['amount'] for row in rows)
             exists = plan is not None
+            metrics = sales.revenue_metrics(connection,month)
+            for entry in people.values():
+                entry.update(progress(sales.revenue_metrics(connection,month,region_id=entry['region_id']),entry['amount']))
         elif role == 'regionalManager':
             pool = connection.execute('SELECT * FROM kpi_managers WHERE month=%s AND manager_uid=%s', (month, user.uid)).fetchone()
             rows = connection.execute('SELECT * FROM kpi_employees WHERE month=%s AND manager_uid=%s', (month, user.uid)).fetchall()
@@ -109,14 +117,20 @@ def view(user, month):
             total = pool['amount'] if pool else 0
             allocated = sum(row['amount'] for row in rows)
             exists = pool is not None
+            scope_region = pool['region_id'] if pool else claims.get('regionId')
+            metrics = sales.revenue_metrics(connection,month,region_id=scope_region) if scope_region else {'revenue':0,'confirmed_revenue':0,'order_count':0}
+            for entry in people.values():
+                entry.update(progress(sales.revenue_metrics(connection,month,employee_uid=entry['uid'],store_id=entry['store_id'],region_id=scope_region),entry['amount']))
         else:
             rows = connection.execute('''SELECT e.*,m.manager_name,m.region_name FROM kpi_employees e
                 JOIN kpi_managers m ON m.month=e.month AND m.manager_uid=e.manager_uid
                 WHERE e.month=%s AND e.employee_uid=%s ORDER BY m.manager_name''', (month, user.uid)).fetchall()
-            return {'month': month.strftime('%Y-%m'), 'role': role, 'exists': bool(rows),
+            metrics = progress(sales.revenue_metrics(connection,month,employee_uid=user.uid),sum(row['amount'] for row in rows))
+            return {'month': month.strftime('%Y-%m'), 'role': role, 'exists': bool(rows),**metrics,
                     'total': sum(row['amount'] for row in rows), 'allocated': 0, 'remaining': 0, 'recipients': [],
                     'sources': [{'name': row['manager_name'], 'store_name': row['store_name'], 'region_name': row['region_name'], 'amount': row['amount']} for row in rows]}
     return {'month': month.strftime('%Y-%m'), 'role': role, 'exists': exists, 'total': total,
+            **progress(metrics,total),
             'allocated': allocated, 'remaining': total - allocated,
             'recipients': sorted(people.values(), key=lambda p: (p['store_name'], p['name'], p['uid'])), 'sources': []}
 

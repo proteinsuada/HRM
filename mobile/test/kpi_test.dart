@@ -203,6 +203,12 @@ void main() {
       await saveAmount(tester, '1.500');
       expect(repo.amounts['one'], 1500);
       expect(repo.allocatedToManager, isTrue);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('kpi-remaining')),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Chưa phân bổ: 500 đ'), findsOneWidget);
     },
   );
@@ -212,6 +218,7 @@ void main() {
     (tester) async {
       final repo = await mount(tester, 'regionalManager');
       expect(find.byKey(const Key('kpi-set-total')), findsNothing);
+      await reveal(tester, 'one');
       expect(find.text('Quận 7'), findsWidgets);
       await reveal(tester, 'two');
       await tester.tap(find.byKey(const ValueKey('kpi-allocate-two')));
@@ -222,6 +229,12 @@ void main() {
       await saveAmount(tester, '600');
       expect(repo.amounts['two'], 600);
       expect(repo.allocatedToManager, isFalse);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('kpi-remaining')),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Chưa phân bổ: 200 đ'), findsOneWidget);
     },
   );

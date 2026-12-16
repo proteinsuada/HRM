@@ -46,7 +46,12 @@ class AccessService extends GetxService {
       AppPermission.recordAttendance: AccessScope.self,
       AppPermission.createRequests: AccessScope.self,
       AppPermission.viewSchedule: AccessScope.self,
-      AppPermission.viewPayroll: AccessScope.self,
+      AppPermission.viewPayroll:
+          !session.allowUserSwitch && role != UserRole.employee
+          ? role == UserRole.director
+                ? AccessScope.all
+                : AccessScope.region
+          : AccessScope.self,
       AppPermission.viewTraining: AccessScope.self,
       AppPermission.viewKpi: role == UserRole.director
           ? AccessScope.all
@@ -90,6 +95,8 @@ class AccessService extends GetxService {
         AppPermission.manageRegions: AccessScope.all,
         AppPermission.closePayroll: AccessScope.all,
       },
+      if (role == UserRole.regionalManager && !session.allowUserSwitch)
+        AppPermission.closePayroll: AccessScope.region,
     };
   }
 

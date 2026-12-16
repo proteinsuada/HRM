@@ -74,12 +74,28 @@ class _LiveKpiCardState extends State<LiveKpiCard> {
               const LinearProgressIndicator()
             else ...[
               Text(
-                kpiMoney(_data!.total),
+                kpiMoney(_data!.revenue),
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   color: AppColors.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(height: 8),
+              Text('KPI tháng: ${kpiMoney(_data!.total)}'),
+              if (_data!.completionPercent != null) ...[
+                Text(
+                  'Đạt ${_data!.completionPercent!.toStringAsFixed(1)}% KPI tháng',
+                ),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: (_data!.revenue / _data!.total)
+                      .clamp(0.0, 1.0)
+                      .toDouble(),
+                  minHeight: 6,
+                ),
+                const SizedBox(height: 8),
+              ],
+              Text('Đã chốt: ${kpiMoney(_data!.confirmedRevenue)}'),
               const SizedBox(height: 8),
               Text(
                 !_data!.exists

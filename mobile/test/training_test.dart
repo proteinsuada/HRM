@@ -28,6 +28,11 @@ class TrainingStub implements TrainingRepository {
   int writes = 0;
   final requests = <Map<String, dynamic>>[];
   @override
+  Future<void> finish(String id, DateTime endsAt) async {
+    writes++;
+  }
+
+  @override
   Future<TrainingCatalog> load({int offset = 0}) async {
     if (fail) throw const ApiFailure('Không kết nối được máy chủ.');
     return TrainingCatalog(role, [course]);
@@ -101,6 +106,48 @@ class InboxStub extends NotificationRepository {
 void main() {
   setUp(() => Get.testMode = true);
   tearDown(() => Get.reset());
+
+  test(
+    'Training completion API preserves the actual end time in UTC',
+    () async {
+      final calls = <http.Request>[];
+      final api = HrmApiClient(
+        baseUrl: 'http://localhost:8000',
+        tokenProvider: () async => 'session-token',
+        client: MockClient((request) async {
+          calls.add(request);
+          return http.Response(
+            jsonEncode(
+              request.method == 'GET'
+                  ? {
+                      'role': 'director',
+                      'course': {
+                        'id': 'c1',
+                        'title': 'Course',
+                        'description': 'Details',
+                        'ends_at': '2026-11-15T03:00:00Z',
+                      },
+                      'attendees': [],
+                    }
+                  : {'updated': true},
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      final repo = ApiTrainingRepository(api: api);
+      addTearDown(repo.close);
+      final detail = await repo.detail('c1');
+      expect(detail.course.endsAt, DateTime.utc(2026, 11, 15, 3));
+      await repo.finish('c1', DateTime.utc(2026, 11, 15, 3));
+      expect(calls.last.url.path, '/api/training/c1/finish');
+      expect(calls.last.method, 'POST');
+      expect(jsonDecode(calls.last.body), {
+        'ends_at': '2026-11-15T03:00:00.000Z',
+      });
+    },
+  );
 
   Future<void> reveal(WidgetTester tester, Finder finder) async {
     await tester.scrollUntilVisible(
