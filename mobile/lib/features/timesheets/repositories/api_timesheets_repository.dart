@@ -43,6 +43,8 @@ class ApiTimesheetsRepository implements TimesheetsRepository {
             date: DateTime.parse(r['work_date'] as String),
             checkIn: time(r['check_in']),
             checkOut: time(r['check_out']),
+            checkInLocation: r['check_in_location']?['name'] as String?,
+            checkOutLocation: r['check_out_location']?['name'] as String?,
           ),
           plannedStart: time(r['starts_at'])!,
           plannedEnd: time(r['ends_at'])!,

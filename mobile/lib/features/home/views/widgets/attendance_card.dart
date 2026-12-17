@@ -15,9 +15,11 @@ class AttendanceCard extends StatelessWidget {
     super.key,
     required this.data,
     required this.onAttendance,
+    required this.isDemo,
   });
   final HomeData data;
   final VoidCallback onAttendance;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -124,10 +126,12 @@ class AttendanceCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Center(
+          Center(
             child: Text(
-              'Chấm công mô phỏng • Không dùng GPS',
-              style: TextStyle(fontSize: 10, color: AppColors.muted),
+              isDemo
+                  ? 'Chấm công mô phỏng • Không dùng GPS'
+                  : 'Xác thực GPS và khuôn mặt',
+              style: const TextStyle(fontSize: 10, color: AppColors.muted),
             ),
           ),
         ],

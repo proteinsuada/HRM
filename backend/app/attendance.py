@@ -1,4 +1,4 @@
-"""GPS + local 1:1 face attendance. Only approved employee shifts are eligible."""
+"""GPS + local 1:1 face attendance for approved staff shifts and manager schedules."""
 from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 import json
@@ -14,7 +14,7 @@ from firebase_admin import auth
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, AwareDatetime
 
-from . import organization as org, face_engine
+from . import organization as org, face_engine, attendance_management as management
 from .firebase import firebase_app
 
 TZ = timezone(timedelta(hours=7))
@@ -31,11 +31,11 @@ def json_value(value):
 
 def person(user, *, employee=False):
     claims = org.effective_claims(user.uid,user.claims)
-    if employee and claims.get('role') != 'employee':
-        raise HTTPException(403,'Chấm công GPS áp dụng cho nhân viên được phân vào điểm bán.')
+    if employee and claims.get('role') not in ('employee','regionalManager'):
+        raise HTTPException(403,'Chấm công GPS áp dụng cho tài khoản nhân viên hoặc quản lý có phân công hợp lệ.')
     if employee:
         with org.database() as connection:
-            assignment = connection.execute("SELECT 1 FROM assignments WHERE uid=%s AND role='employee'",(user.uid,)).fetchone()
+            assignment = connection.execute("SELECT 1 FROM assignments WHERE uid=%s AND role=%s",(user.uid,claims['role'])).fetchone()
         if not assignment:
             raise HTTPException(403,'Tài khoản chưa được phân vào điểm bán hợp lệ.')
     return SimpleNamespace(uid=user.uid,claims=claims)
@@ -50,6 +50,9 @@ def approved_requests(connection, uid):
 
 
 def plan_for(connection, uid, day):
+    assignment=connection.execute('SELECT role FROM assignments WHERE uid=%s',(uid,)).fetchone()
+    if assignment and assignment['role']=='regionalManager':
+        return management.manager_plan(connection,uid,day,TZ,approved_requests(connection,uid),SHIFTS)
     registrations = {}
     changed = None
     leave = False
@@ -119,7 +122,9 @@ def face_state(connection, uid):
 
 def status(connection, user):
     user = person(user,employee=True)
-    current_store = org.store(connection,user.claims['storeId'])
+    is_manager=user.claims['role']=='regionalManager'
+    locations=management.allowed_locations(connection,user)
+    current_store=locations[0] if not is_manager else None
     face = face_state(connection,user.uid)
     record = own_record(connection,user.uid)
     plan,reason = plan_for(connection,user.uid,now().astimezone(TZ).date())
@@ -128,14 +133,16 @@ def status(connection, user):
         action = None if record['check_out'] else 'out'
         plan = {key:record[key] for key in ('work_date','shift_key','shift_label','starts_at','ends_at','source_request_id')}
         reason = 'Bạn đã hoàn tất chấm công cho ca này.' if action is None else None
-        if action == 'out' and record.get('store_id',current_store['id']) != current_store['id']:
+        if action == 'out' and not is_manager and record.get('store_id',current_store['id']) != current_store['id']:
             reason = 'Bạn đã chuyển điểm bán khi ca còn mở. Vui lòng gửi đơn bổ sung công để quản lý đối soát.'
+        if record.get('subject_role',user.claims['role'])!=user.claims['role']:
+            reason='Vai trò đã thay đổi trong ca. Vui lòng gửi đơn bổ sung công để đối soát.'
     elif record and record['check_out']:
         reason = 'Đã có lượt ra ca được bổ sung nhưng thiếu lượt vào. Vui lòng gửi đơn bổ sung vào ca.'
     if not face['approved_id']:
-        reason = 'Cần đăng ký khuôn mặt và được quản lý xác minh trước khi chấm công.'
-    if current_store['latitude'] is None or current_store['longitude'] is None:
-        reason = 'Điểm bán chưa cấu hình GPS. Vui lòng liên hệ quản trị viên.'
+        reason = 'Cần đăng ký khuôn mặt và được '+('giám đốc' if is_manager else 'quản lý')+' xác minh trước khi chấm công.'
+    if not any(p['latitude'] is not None and p['longitude'] is not None for p in locations):
+        reason = 'Chưa có địa điểm chấm công hợp lệ được cấu hình GPS. Vui lòng liên hệ giám đốc.'
     if plan and not reason:
         stamp = now()
         if action == 'in' and not plan['starts_at']-timedelta(hours=2) <= stamp <= plan['ends_at']:
@@ -143,7 +150,8 @@ def status(connection, user):
         if action == 'out' and stamp > plan['ends_at']+timedelta(hours=6):
             reason = 'Đã quá thời gian ra ca. Vui lòng gửi đơn bổ sung công.'
     return {'server_time':now(),'face':face,'store':current_store,'plan':plan,'record':record,
-            'action':action if not reason else None,'blocked_reason':reason}
+            'action':action if not reason else None,'blocked_reason':reason,
+            'is_manager':is_manager,'locations':locations,'approver_label':'giám đốc' if is_manager else 'quản lý'}
 
 
 class ChallengeInput(BaseModel):
@@ -166,6 +174,13 @@ class CompleteInput(BaseModel):
     images: list[Annotated[str,Field(min_length=100,max_length=4_194_304)]] = Field(min_length=3,max_length=3)
     gps: GpsSample | None = None
     consent: bool = False
+    location_key: str | None = Field(default=None,max_length=170)
+
+
+class ResolveLocation(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    challenge_id:str=Field(min_length=1,max_length=64)
+    gps:GpsSample
 
 
 class FaceReview(BaseModel):
@@ -205,6 +220,34 @@ def validate_gps(gps, store, issued_at):
             'radius_meters':store['attendance_radius_meters']}
 
 
+def location_snapshot(place):
+    return {key:place.get(key) for key in ('key','id','kind','code','name','address','latitude',
+            'longitude','attendance_radius_meters','region_id','region_name')}
+
+
+def matching_locations(connection,user,gps,issued_at,location_key=None):
+    places=management.allowed_locations(connection,user)
+    if location_key:
+        places=[p for p in places if p['key']==location_key]
+        if not places:
+            raise HTTPException(403,'Địa điểm không thuộc phạm vi được phép chấm công của bạn.')
+    ready=[p for p in places if p['latitude'] is not None and p['longitude'] is not None]
+    if not ready:
+        raise HTTPException(409,'Chưa có địa điểm được cấu hình GPS hợp lệ.')
+    found=[]
+    errors=[]
+    for place in ready:
+        try:
+            evidence=validate_gps(gps,place,issued_at)
+            found.append((place,evidence))
+        except HTTPException as error:
+            errors.append(error)
+    if not found:
+        # A common stale/mock/accuracy error is clearer than a generic failure.
+        raise errors[0]
+    return sorted(found,key=lambda pair:(pair[1]['distance_meters'],pair[0]['key']))
+
+
 def start_challenge(user, purpose):
     user = person(user,employee=True)
     face_engine.vault()
@@ -217,13 +260,13 @@ def start_challenge(user, purpose):
         if purpose == 'enroll':
             if connection.execute("SELECT 1 FROM face_enrollments WHERE uid=%s AND status='pending'",(user.uid,)).fetchone():
                 raise HTTPException(409,'Hồ sơ khuôn mặt đang chờ quản lý xác minh.')
-            context = {}
+            context = {'subject_role':user.claims['role']}
         else:
             current = status(connection,user)
             if current['action'] != purpose:
                 raise HTTPException(409,current['blocked_reason'] or 'Trạng thái ca đã thay đổi. Hãy tải lại.')
-            context = {'store_id':current['store']['id'],'plan':json_value(current['plan']),
-                       'face_id':current['face']['approved_id']}
+            context = {'store_id':current['store']['id'] if current['store'] else None,'plan':json_value(current['plan']),
+                       'face_id':current['face']['approved_id'],'subject_role':user.claims['role']}
         identifier = uuid4().hex
         poses = ['front','turn',secrets.choice(['front','opposite'])]
         expires = now()+timedelta(minutes=3)
@@ -234,7 +277,7 @@ def start_challenge(user, purpose):
 
 def complete(user, body):
     user = person(user,employee=True)
-    fingerprint = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+    fingerprint = hashlib.sha256(body.model_dump_json(exclude={'location_key'} if body.location_key is None else None).encode()).hexdigest()
     with org.database() as connection:
         row = challenge(connection,user.uid,body.challenge_id,update=True)
         if row['used_at']:
@@ -253,7 +296,7 @@ def complete(user, body):
             current = status(connection,user)
             if current['action'] != row['purpose'] or current['face']['approved_id'] != row['context']['face_id']:
                 raise HTTPException(409,current['blocked_reason'] or 'Hồ sơ hoặc ca đã thay đổi. Hãy bắt đầu lại.')
-            validate_gps(body.gps,current['store'],row['issued_at'])
+            matching_locations(connection,user,body.gps,row['issued_at'],body.location_key)
             enrollment = connection.execute("SELECT * FROM face_enrollments WHERE id=%s AND status='approved'",(row['context']['face_id'],)).fetchone()
             if not enrollment or enrollment['model'] != face_engine.MODEL_ID:
                 raise HTTPException(409,'Cần đăng ký lại khuôn mặt trước khi chấm công.')
@@ -266,7 +309,10 @@ def complete(user, body):
         if account.disabled or (account.custom_claims or {}).get('active') is not True:
             raise HTTPException(403,'Tài khoản đã bị khóa.')
         user = person(SimpleNamespace(uid=user.uid,claims=account.custom_claims),employee=True)
-        org.store(connection,user.claims['storeId'],for_update=True)
+        if user.claims['role']=='regionalManager':
+            management.management_lock(connection)
+        else:
+            org.store(connection,user.claims['storeId'],for_update=True)
         final = challenge(connection,user.uid,body.challenge_id,update=True)
         if final['used_at']:
             if final['result'].get('fingerprint') != fingerprint:
@@ -274,6 +320,8 @@ def complete(user, body):
             return final['result']['response']
         if final['expires_at'] < now():
             raise HTTPException(409,'Phiên xác thực đã hết hạn. Hãy bắt đầu lại.')
+        if user.claims['role']!=row['context'].get('subject_role','employee'):
+            raise HTTPException(409,'Vai trò đã thay đổi. Hãy bắt đầu lại phiên xác thực.')
         if connection.execute('SELECT 1 FROM face_capture_hashes WHERE hash=ANY(%s)',(capture['hashes'],)).fetchone():
             raise HTTPException(409,'Ảnh đã được dùng trước đó. Cần chụp trực tiếp lại bằng camera.')
         if row['purpose'] == 'enroll':
@@ -283,24 +331,33 @@ def complete(user, body):
             connection.execute('''INSERT INTO face_enrollments(id,uid,name,features,portrait,model)
                 VALUES(%s,%s,%s,%s,%s,%s)''',(enrollment_id,user.uid,account.display_name or user.uid,
                 face_engine.encrypt(json.dumps(capture['vectors']).encode()),face_engine.encrypt(capture['portrait']),face_engine.MODEL_ID))
-            response = {'enrollment_id':enrollment_id,'message':'Đã gửi khuôn mặt, chờ quản lý xác minh.'}
+            approver='giám đốc' if user.claims['role']=='regionalManager' else 'quản lý'
+            response = {'enrollment_id':enrollment_id,'message':f'Đã gửi khuôn mặt, chờ {approver} xác minh.'}
         else:
             current = status(connection,user)
             if (current['action'] != row['purpose'] or current['face']['approved_id'] != row['context']['face_id']
-                or current['store']['id'] != row['context']['store_id']
+                or (current['store']['id'] if current['store'] else None) != row['context']['store_id']
                 or json_value(current['plan']) != row['context']['plan']):
                 raise HTTPException(409,current['blocked_reason'] or 'Ca, điểm bán hoặc hồ sơ đã thay đổi. Hãy bắt đầu lại.')
-            evidence = validate_gps(body.gps,current['store'],row['issued_at'])
+            selected,evidence=matching_locations(connection,user,body.gps,row['issued_at'],body.location_key)[0]
+            if selected['kind']=='store':
+                org.store(connection,selected['id'],for_update=True)
+                selected,evidence=matching_locations(connection,user,body.gps,row['issued_at'],selected['key'])[0]
+            else:
+                connection.execute('SELECT id FROM attendance_offices WHERE id=%s FOR UPDATE',(selected['id'],))
+            saved_location=location_snapshot(selected)
             stamp = now()
             if row['purpose'] == 'in':
                 plan = current['plan']
                 record_id = uuid4().hex
-                s = current['store']
+                s = selected
                 connection.execute('''INSERT INTO attendance_records(id,uid,employee_name,work_date,
                     store_id,store_name,region_id,region_name,shift_key,shift_label,starts_at,ends_at,source_request_id,check_in)
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
-                    (record_id,user.uid,account.display_name or user.uid,plan['work_date'],s['id'],s['name'],s['region_id'],
-                     s['region_name'],plan['shift_key'],plan['shift_label'],plan['starts_at'],plan['ends_at'],plan['source_request_id'],stamp))
+                    (record_id,user.uid,account.display_name or user.uid,plan['work_date'],s['key'] if s['kind']=='office' else s['id'],s['name'],user.claims['regionId'],
+                     user.claims['regionName'],plan['shift_key'],plan['shift_label'],plan['starts_at'],plan['ends_at'],plan['source_request_id'],stamp))
+                connection.execute('UPDATE attendance_records SET subject_role=%s,check_in_location=%s WHERE id=%s',
+                    (user.claims['role'],Jsonb(saved_location),record_id))
             else:
                 record_id = current['record']['id']
                 if stamp < current['record']['check_in']:
@@ -309,14 +366,17 @@ def complete(user, body):
                     connection.execute('UPDATE attendance_records SET check_out=%s WHERE id=%s',(stamp,record_id))
                 else:
                     record_id = uuid4().hex
-                    s,plan = current['store'],current['plan']
+                    s,plan = selected,current['plan']
                     connection.execute('''INSERT INTO attendance_records(id,uid,employee_name,work_date,
                         store_id,store_name,region_id,region_name,shift_key,shift_label,starts_at,ends_at,source_request_id,check_in,check_out)
                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
-                        (record_id,user.uid,account.display_name or user.uid,plan['work_date'],s['id'],s['name'],s['region_id'],
-                         s['region_name'],plan['shift_key'],plan['shift_label'],plan['starts_at'],plan['ends_at'],plan['source_request_id'],current['record']['check_in'],stamp))
+                        (record_id,user.uid,account.display_name or user.uid,plan['work_date'],s['key'] if s['kind']=='office' else s['id'],s['name'],user.claims['regionId'],
+                         user.claims['regionName'],plan['shift_key'],plan['shift_label'],plan['starts_at'],plan['ends_at'],plan['source_request_id'],current['record']['check_in'],stamp))
+                connection.execute('UPDATE attendance_records SET subject_role=%s,check_out_location=%s WHERE id=%s',
+                    (user.claims['role'],Jsonb(saved_location),record_id))
             evidence.update(face_id=row['context']['face_id'],face_model=face_engine.MODEL_ID,
-                            face_score=capture['score'],photo_hashes=capture['hashes'])
+                            face_score=capture['score'],photo_hashes=capture['hashes'],location=saved_location,
+                            subject_role=user.claims['role'])
             connection.execute('''INSERT INTO attendance_events(id,record_id,challenge_id,action,evidence,recorded_at)
                 VALUES(%s,%s,%s,%s,%s,%s)''',(uuid4().hex,record_id,row['id'],row['purpose'],Jsonb(evidence),stamp))
             response = {'record_id':record_id,'recorded_at':stamp.isoformat(),
@@ -358,7 +418,7 @@ def schedule(connection, uid, first, end):
     while day < end:
         plan,reason = plan_for(connection,uid,day)
         if plan:
-            rows.append({**plan,'status':'approved','issue':None})
+            rows.append({**plan,'status':'fixed' if plan['shift_key']=='manager' else 'approved','issue':None})
         for pending in requests:
             for item in pending['draft'].get('shift_days',[]):
                 if item['date'] == day.isoformat():
@@ -375,8 +435,9 @@ def timesheets(user, month, employee_uid):
     viewer = person(user)
     first,end = month_range(month)
     with org.database() as connection:
-        assignments = connection.execute('''SELECT a.uid,s.region_id,r.name AS region_name FROM assignments a
-            JOIN stores s ON s.id=a.store_id LEFT JOIN regions r ON r.id=s.region_id WHERE a.role='employee' ORDER BY a.uid''').fetchall()
+        assignments = connection.execute('''SELECT a.uid,a.role AS subject_role,COALESCE(s.region_id,a.region_id) AS region_id,r.name AS region_name FROM assignments a
+            LEFT JOIN stores s ON s.id=a.store_id LEFT JOIN regions r ON r.id=COALESCE(s.region_id,a.region_id)
+            WHERE a.role IN ('employee','regionalManager') ORDER BY a.uid''').fetchall()
         allowed = [a for a in assignments if a['uid']==viewer.uid or may_manage(connection,viewer,a['uid'])]
         if viewer.claims.get('role')=='director' or viewer.claims.get('admin') is True:
             known = {a['uid'] for a in allowed}
@@ -400,7 +461,7 @@ def timesheets(user, month, employee_uid):
             raw = {r['work_date']:dict(r) for r in connection.execute('''SELECT * FROM attendance_records
                 WHERE uid=%s AND work_date>=%s AND work_date<%s''',(uid,first,end))}
             for registered in schedule(connection,uid,first,end):
-                if registered['status']=='approved' and registered['starts_at']<=now() and registered['work_date'] not in raw:
+                if registered['status'] in ('approved','fixed') and registered['starts_at']<=now() and registered['work_date'] not in raw:
                     raw[registered['work_date']] = {**registered,'uid':uid,'check_in':None,'check_out':None}
             for request in approved_requests(connection,uid):
                 if request['kind'] != 'attendanceCorrection':
@@ -442,12 +503,22 @@ def router_for(require_user):
     def finish(body:CompleteInput,user:User):
         return complete(user,body)
 
+    @router.post('/resolve-location')
+    def resolve(body:ResolveLocation,user:User):
+        user=person(user,employee=True)
+        with org.database() as connection:
+            session=challenge(connection,user.uid,body.challenge_id)
+            if session['used_at'] or session['expires_at']<now() or session['purpose']=='enroll':
+                raise HTTPException(409,'Phiên chấm công không còn hợp lệ. Hãy bắt đầu lại.')
+            matches=matching_locations(connection,user,body.gps,session['issued_at'])
+            return {'locations':[{**location_snapshot(place),'distance_meters':evidence['distance_meters']} for place,evidence in matches]}
+
     @router.get('/schedule')
     def calendar(user:User,month:Annotated[str,Query(pattern=r'^\d{4}-\d{2}$')]):
         first,end = month_range(month)
         user = person(user)
         with org.database() as connection:
-            return {'server_time':now(),'shifts':schedule(connection,user.uid,first,end)}
+            return {'server_time':now(),'shifts':schedule(connection,user.uid,first,end),'is_fixed':user.claims.get('role')=='regionalManager'}
 
     @router.get('/timesheets')
     def report(user:User,month:Annotated[str,Query(pattern=r'^\d{4}-\d{2}$')],employee_uid:str|None=None):
@@ -460,9 +531,9 @@ def router_for(require_user):
             raise HTTPException(403,'Bạn không có quyền xác minh khuôn mặt.')
         with org.database() as connection:
             rows = connection.execute('''SELECT f.id,f.uid,f.name,f.status,f.consent_at,f.review_note,
-                s.name AS store_name,r.name AS region_name,i.code AS employee_code
-                FROM face_enrollments f JOIN assignments a ON a.uid=f.uid AND a.role='employee'
-                JOIN stores s ON s.id=a.store_id LEFT JOIN regions r ON r.id=s.region_id
+                COALESCE(s.name,'Quản lý khu vực') AS store_name,r.name AS region_name,i.code AS employee_code,a.role
+                FROM face_enrollments f JOIN assignments a ON a.uid=f.uid AND a.role IN ('employee','regionalManager')
+                LEFT JOIN stores s ON s.id=a.store_id LEFT JOIN regions r ON r.id=COALESCE(s.region_id,a.region_id)
                 LEFT JOIN employee_identifiers i ON i.uid=f.uid
                 WHERE f.status IN ('pending','approved') ORDER BY f.consent_at DESC''').fetchall()
             return {'faces':[r for r in rows if may_manage(connection,viewer,r['uid'])]}

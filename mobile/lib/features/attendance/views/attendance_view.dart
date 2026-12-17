@@ -71,8 +71,8 @@ class _AttendanceViewState extends State<AttendanceView> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Đăng ký khuôn mặt chấm công'),
-          content: const Text(
-            'Ứng dụng dùng ảnh camera để đối chiếu danh tính khi vào/ra ca. Hồ sơ được mã hóa và chỉ bạn, quản lý phụ trách, giám đốc được xem ảnh xác minh. Quản lý phải đối chiếu trực tiếp trước khi duyệt. Bạn có thể liên hệ quản lý để được hỗ trợ hoặc đăng ký lại.',
+          content: Text(
+            'Ứng dụng dùng ảnh camera để đối chiếu danh tính khi vào/ra ca. Hồ sơ được mã hóa; chỉ bạn và người có quyền xác minh được xem ảnh. ${_data?['is_manager'] == true ? 'Giám đốc' : 'Quản lý hoặc giám đốc'} phải đối chiếu trực tiếp trước khi duyệt. Bạn có thể liên hệ giám đốc để được hỗ trợ hoặc đăng ký lại.',
           ),
           actions: [
             TextButton(
@@ -106,9 +106,46 @@ class _AttendanceViewState extends State<AttendanceView> {
       );
       if (images == null || !mounted) return;
       Map<String, dynamic>? gps;
+      String? locationKey;
       if (purpose != 'enroll') {
         setState(() => _stage = 'Đang lấy GPS chính xác…');
         gps = await _gps.current();
+        if (_data?['is_manager'] == true) {
+          final locations = await _repository.resolveLocation(
+            challenge['id'] as String,
+            gps,
+          );
+          if (!mounted) return;
+          if (locations.isEmpty) {
+            throw const ApiFailure(
+              'Chưa xác định được địa điểm được phép chấm công.',
+            );
+          }
+          if (locations.length == 1) {
+            locationKey = locations.single['key'] as String;
+          } else {
+            setState(() => _stage = null);
+            locationKey = await showDialog<String>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Bạn đang chấm công tại đâu?'),
+                children: [
+                  for (final place in locations)
+                    SimpleDialogOption(
+                      onPressed: () =>
+                          Navigator.pop(context, place['key'] as String),
+                      child: Text(
+                        '${place['kind'] == 'office' ? 'Văn phòng' : 'Điểm bán'} • ${place['name']}\nCách ${(place['distance_meters'] as num).round()} m',
+                      ),
+                    ),
+                ],
+              ),
+            );
+            if (locationKey == null || !mounted) return;
+            setState(() => _stage = 'Đang cập nhật GPS…');
+            gps = await _gps.current();
+          }
+        }
       }
       if (!mounted) return;
       _pending = {
@@ -116,6 +153,7 @@ class _AttendanceViewState extends State<AttendanceView> {
         'images': images,
         'consent': purpose == 'enroll',
         'gps': ?gps,
+        'location_key': ?locationKey,
       };
       await _send();
     } on ApiFailure catch (e) {
@@ -224,13 +262,31 @@ class _AttendanceViewState extends State<AttendanceView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        store?['name'] as String? ?? '',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(
-                        'Bán kính chấm công: ${store?['attendance_radius_meters'] ?? 100} m',
-                      ),
+                      if (data['is_manager'] == true) ...[
+                        Text(
+                          'Địa điểm được phép chấm công',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final place in (data['locations'] as List? ?? []))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(
+                              '${place['kind'] == 'office' ? 'Văn phòng' : 'Điểm bán'} • ${place['name']} (${place['attendance_radius_meters']} m)',
+                            ),
+                          ),
+                        const Text(
+                          'Có thể vào và ra ca ở hai địa điểm khác nhau trong phạm vi được cấp quyền.',
+                        ),
+                      ] else ...[
+                        Text(
+                          store?['name'] as String? ?? '',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text(
+                          'Bán kính chấm công: ${store?['attendance_radius_meters'] ?? 100} m',
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Text(
                         plan == null
@@ -245,6 +301,14 @@ class _AttendanceViewState extends State<AttendanceView> {
                       const SizedBox(height: 12),
                       Text('Vào ca: ${_stamp(record?['check_in'])}'),
                       Text('Ra ca: ${_stamp(record?['check_out'])}'),
+                      if (record?['check_in_location']?['name'] != null)
+                        Text(
+                          'Vào tại: ${record!['check_in_location']['name']}',
+                        ),
+                      if (record?['check_out_location']?['name'] != null)
+                        Text(
+                          'Ra tại: ${record!['check_out_location']['name']}',
+                        ),
                     ],
                   ),
                 ),
@@ -259,7 +323,10 @@ class _AttendanceViewState extends State<AttendanceView> {
                       ),
                       Text(switch (faceStatus) {
                         'approved' => 'Đã xác minh',
-                        'pending' => 'Chờ quản lý xác minh',
+                        'pending' =>
+                          data['is_manager'] == true
+                              ? 'Chờ giám đốc xác minh'
+                              : 'Chờ quản lý xác minh',
                         'rejected' => 'Hồ sơ bị từ chối',
                         'revoked' => 'Cần đăng ký lại',
                         _ => 'Chưa đăng ký',
@@ -335,10 +402,11 @@ class _AttendanceViewState extends State<AttendanceView> {
               const Text(
                 'Vị trí chỉ được lấy khi bạn chấm công. Giờ ghi nhận do máy chủ quyết định. Nếu gặp lỗi GPS hoặc xác thực, hãy gửi đơn bổ sung check in/out cho quản lý.',
               ),
-              TextButton(
-                onPressed: _busy ? null : () => Geolocator.openAppSettings(),
-                child: const Text('Mở cài đặt quyền ứng dụng'),
-              ),
+              if (_supported)
+                TextButton(
+                  onPressed: _busy ? null : () => Geolocator.openAppSettings(),
+                  child: const Text('Mở cài đặt quyền ứng dụng'),
+                ),
             ],
           ),
         ),

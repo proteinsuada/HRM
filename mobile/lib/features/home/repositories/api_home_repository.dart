@@ -21,7 +21,7 @@ class ApiHomeRepository implements HomeRepository {
       store: DemoStore(),
       delay: Duration.zero,
     ).fetchHome())!;
-    final data = user.role == UserRole.employee
+    final data = user.role != UserRole.director
         ? await _api.request('GET', '/api/attendance')
         : null;
     final record = data?['record'] as Map<String, dynamic>?,
@@ -64,11 +64,18 @@ class ApiHomeRepository implements HomeRepository {
           .map(
             (f) =>
                 f.feature == HomeFeature.attendance &&
-                    user.role != UserRole.employee
+                    user.role == UserRole.director
                 ? FeatureItem(
                     HomeFeature.attendance,
                     'Duyệt khuôn mặt',
                     'Xác minh danh tính nhân viên trước khi chấm công.',
+                  )
+                : f.feature == HomeFeature.attendance &&
+                      user.role == UserRole.regionalManager
+                ? FeatureItem(
+                    HomeFeature.attendance,
+                    'Chấm công của tôi',
+                    'Chấm công tại văn phòng hoặc điểm bán trong phạm vi phụ trách.',
                   )
                 : f,
           )

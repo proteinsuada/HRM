@@ -20,7 +20,7 @@ class ApiScheduleRepository implements ScheduleRepository {
     return MonthSchedule(
       month: month,
       ownerId: ownerId(),
-      isFixed: false,
+      isFixed: data['is_fixed'] == true,
       shifts: (data['shifts'] as List).map((raw) {
         final item = raw as Map<String, dynamic>;
         final start = DateTime.parse(item['starts_at'] as String).toLocal(),
@@ -30,12 +30,20 @@ class ApiScheduleRepository implements ScheduleRepository {
         return CalendarShift(
           date: DateTime.parse(item['work_date'] as String),
           label: item['shift_label'] as String,
-          shortLabel: item['shift_key'] == 'morning' ? 'Sáng' : 'Chiều',
+          shortLabel: item['shift_key'] == 'manager'
+              ? 'QL'
+              : item['shift_key'] == 'morning'
+              ? 'Sáng'
+              : 'Chiều',
           hours: '${time(start)} – ${time(end)}',
-          status: item['status'] == 'pending'
+          status: item['status'] == 'fixed'
+              ? CalendarShiftStatus.fixed
+              : item['status'] == 'pending'
               ? CalendarShiftStatus.pending
               : CalendarShiftStatus.approved,
-          requestId: item['source_request_id'] as String,
+          requestId: item['status'] == 'fixed'
+              ? null
+              : item['source_request_id'] as String,
         );
       }).toList(),
     );

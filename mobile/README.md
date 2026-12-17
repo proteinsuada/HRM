@@ -1,6 +1,35 @@
 ﻿# HRM Mobile
 
-Ứng dụng Flutter + GetX tiếng Việt với Design System Material 3, đăng nhập, trang chủ và phân quyền demo cho Giám đốc, Quản lý khu vực, Nhân viên. Sử dụng Mock Repository, chưa kết nối backend.
+## Kết nối điện thoại Android qua USB
+
+APK thử nghiệm trên điện thoại thật dùng API `http://127.0.0.1:8000` được chuyển
+tiếp tới backend máy tính qua USB. Backend phải đang chạy. Sau khi rút/cắm lại
+cáp hoặc khởi động lại điện thoại, quy tắc chuyển tiếp có thể mất dù ứng dụng
+vẫn đăng nhập; khi đó các màn tải dữ liệu báo không thể kết nối dịch vụ.
+
+Từ thư mục gốc `HRM`, chạy lại:
+
+```powershell
+.\mobile\connect-android.ps1
+```
+
+Lệnh kiểm tra backend, tìm thiết bị đã cho phép USB debugging và thiết lập lại
+chuyển tiếp cổng 8000. Nếu có nhiều thiết bị, dùng
+`.\mobile\connect-android.ps1 -DeviceId SERIAL`, thay `SERIAL` bằng mã thiết bị
+từ `adb devices`. Sau đó bấm **Thử lại** trong ứng dụng; không cần cài lại APK
+hoặc đăng xuất.
+
+Khi tự chạy/build cho điện thoại thật qua USB, truyền
+`--dart-define=HRM_API_BASE_URL=http://127.0.0.1:8000` cho lệnh Flutter. Địa chỉ
+`10.0.2.2` mặc định chỉ dành cho Android Emulator. Hướng dẫn cấu hình chấm công
+thật nằm tại [Chấm công GPS và khuôn mặt](docs/ATTENDANCE.md).
+
+## Giao diện và chế độ demo
+
+Phần dưới mô tả chế độ demo dùng Mock Repository để thử giao diện, tách với
+tài khoản thật sử dụng Firebase Authentication và backend PostgreSQL.
+
+Ứng dụng Flutter + GetX tiếng Việt với Design System Material 3, đăng nhập, trang chủ và phân quyền demo cho Giám đốc, Quản lý khu vực, Nhân viên.
 
 Font Be Vietnam Pro local (400/500/600/700), primary #2563EB, nền #F4F6FA, card trắng radius 16, menu 3 cột và Bottom Sheet. Ảnh tham khảo chỉ dùng cho bố cục; thông tin và dữ liệu trong demo đều giả lập.
 

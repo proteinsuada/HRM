@@ -1,6 +1,6 @@
 # Chấm công GPS và xác thực khuôn mặt
 
-Áp dụng cho tài khoản nhân viên thật trên APK Android. Web dùng để quản lý,
+Áp dụng cho tài khoản nhân viên và quản lý thật trên APK Android. Web dùng để quản lý,
 xác minh hồ sơ và xem bảng công. Tài khoản demo vẫn tách riêng dữ liệu mô phỏng.
 
 ## Bắt đầu
@@ -15,12 +15,43 @@ xác minh hồ sơ và xem bảng công. Tài khoản demo vẫn tách riêng d�
    PostgreSQL. Không tự gán ca cố định cho tài khoản chưa được duyệt ca.
 5. Đến điểm bán, mở **Chấm công → Xác thực vào ca**. Chụp camera theo hướng dẫn,
    cấp quyền vị trí chính xác. Ra ca thực hiện lại để xác thực và ghi giờ ra.
-6. Xem dữ liệu thật tại **Bảng công**. Nhân viên xem của mình; quản lý xem nhân
-   viên hiện thuộc khu vực; giám đốc xem toàn bộ, gồm lịch sử nhân viên đã xóa.
+6. Xem dữ liệu thật tại **Bảng công**. Nhân viên xem của mình; quản lý xem của
+   mình và nhân viên hiện thuộc khu vực; giám đốc xem toàn bộ, gồm lịch sử
+   nhân viên đã xóa. Không cấp quyền xem bảng công của quản lý khác.
+
+## Chấm công của quản lý
+
+1. Giám đốc mở **Văn phòng & lịch quản lý** trên trang chủ. Tại tab **Văn phòng**,
+   tạo văn phòng, chọn tọa độ trực tiếp trên bản đồ (hoặc nhập tọa độ), bán kính
+   và danh sách quản lý được chấm công. Văn phòng tách riêng với điểm bán,
+   không tham gia tính doanh số hoặc KPI. Có thể sửa, tắt hoặc xóa văn phòng.
+2. Trong tab **Lịch quản lý**, đặt lịch tuần, ngày bắt đầu áp dụng và giờ vào/ra
+   cho từng quản lý. Lịch riêng theo ngày cho phép đổi giờ hoặc đặt ngày nghỉ.
+   Chưa lưu lịch thì quản lý chưa được vào ca; hệ thống không tự cấp lịch.
+   Lịch mới giữ phiên bản cũ, không thay đổi giờ dự kiến của ca đã vào.
+   Lịch riêng theo ngày đã có lượt chấm công không được sửa.
+3. Quản lý mở **Chấm công của tôi**, tự đăng ký khuôn mặt bằng camera trực tiếp.
+   Giám đốc kiểm tra danh tính và duyệt hồ sơ. Quản lý chỉ duyệt khuôn mặt của
+   nhân viên mình quản lý, không tự duyệt hoặc duyệt quản lý khác.
+4. Quản lý được chấm công tại mọi điểm bán hiện thuộc khu vực mình phụ trách,
+   hoặc văn phòng đang bật và đã được cấp quyền. Không cần giám đốc cấp riêng
+   từng điểm bán; điểm bán mới trong khu vực tự được áp dụng. Điểm bán phải có GPS.
+   Máy chủ kiểm tra lại quyền và tọa độ khi ghi nhận, kể cả khi quyền vừa đổi.
+5. Có thể vào ca ở văn phòng và ra ca ở điểm bán khác được phép, vẫn chỉ có một
+   bản ghi ca/ngày. Vị trí vào và ra lưu riêng cùng tên, tọa độ tại thời điểm
+   ghi nhận; sửa/xóa văn phòng hoặc điểm bán không đổi bằng chứng cũ.
+   Khi các bán kính trùng nhau, ứng dụng cho chọn trong danh sách địa điểm
+   được phép và phù hợp GPS, không cho tự chọn điểm ngoài phạm vi.
+6. Đơn nghỉ/đổi ca/bổ sung công của quản lý gửi giám đốc duyệt và chỉ thông báo
+   trong ứng dụng. Quản lý không tự duyệt hoặc duyệt đơn của quản lý khác.
+   Đơn nghỉ đã duyệt chặn vào ca, lịch riêng theo ngày ưu tiên hơn lịch tuần;
+   đơn đổi ca đã duyệt áp dụng cho lịch tuần khi không có lịch riêng.
+
+Lịch sử bảng công không tự sửa công thức tính lương đang có.
 
 ## Quy tắc hiện tại
 
-- Ca sáng 08:00–17:00, ca chiều 13:00–21:00, theo danh mục ca đăng ký hiện có.
+- Với nhân viên: ca sáng 08:00–17:00, ca chiều 13:00–21:00, theo danh mục ca đăng ký hiện có.
   Một ca mỗi ngày, đúng quy tắc biểu mẫu đăng ký hiện tại. Ca đổi đã duyệt được
   áp dụng; đơn nghỉ được duyệt chặn vào ca; hai ca duyệt mâu thuẫn cần đối soát.
 - Cho vào ca từ hai giờ trước giờ bắt đầu đến cuối ca. Cho ra ca tối đa sáu giờ

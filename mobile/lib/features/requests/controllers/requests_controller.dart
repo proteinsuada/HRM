@@ -72,6 +72,8 @@ class RequestsController extends GetxController with WidgetsBindingObserver {
   bool canReview(EmployeeRequest request) =>
       approvals &&
       request.status == RequestStatus.pending &&
+      (request.ownerRole != 'regionalManager' ||
+          access.session.current.value?.role == UserRole.director) &&
       access.canApprove(ownerId: request.ownerId, regionId: request.regionId);
 
   Future<bool> review(

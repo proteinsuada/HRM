@@ -1,11 +1,11 @@
 {
-    "name": "hrm_mobile",
-    "short_name": "hrm_mobile",
+    "name": "PG Management",
+    "short_name": "PG Management",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4F6FA",
+    "theme_color": "#2563EB",
+    "description": "Quản lý nhân sự, chấm công và đội ngũ bán hàng.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -11,7 +11,31 @@ import 'package:hrm_mobile/features/attendance/views/face_reviews_view.dart';
 import 'package:hrm_mobile/features/timesheets/repositories/api_timesheets_repository.dart';
 
 class _Attendance implements AttendanceRepository {
-  _Attendance({this.approved = true, this.failOnce = false});
+  @override
+  Future<List<Map<String, dynamic>>> resolveLocation(
+    String challengeId,
+    Map<String, dynamic> gps,
+  ) async => locations;
+  _Attendance({
+    this.approved = true,
+    this.failOnce = false,
+    this.manager = false,
+  });
+  final bool manager;
+  final locations = <Map<String, dynamic>>[
+    {
+      'key': 'office:hq',
+      'kind': 'office',
+      'name': 'Văn phòng chính',
+      'distance_meters': 3.0,
+    },
+    {
+      'key': 'store:q7',
+      'kind': 'store',
+      'name': 'Điểm bán Quận 7',
+      'distance_meters': 5.0,
+    },
+  ];
   final bool approved;
   bool failOnce;
   int sent = 0;
@@ -19,6 +43,7 @@ class _Attendance implements AttendanceRepository {
   final bodies = <Map<String, dynamic>>[];
   @override
   Future<Map<String, dynamic>> load() async => {
+    'is_manager': manager,
     'store': {'name': 'Cầu Giấy', 'attendance_radius_meters': 100},
     'face': {
       'status': approved
@@ -109,6 +134,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'Manager chooses an overlapping allowed location and refreshes GPS before submission',
+    (tester) async {
+      final repo = _Attendance(manager: true), gps = _Gps();
+      await mount(tester, repo, gps);
+      await tap(tester, find.byKey(const Key('attendance-real-submit')));
+      expect(find.text('Bạn đang chấm công tại đâu?'), findsOneWidget);
+      await tap(tester, find.textContaining('Điểm bán Quận 7'));
+      expect(repo.bodies.single['location_key'], 'store:q7');
+      expect(gps.calls, 2);
+    },
+  );
   testWidgets(
     'Enrollment requires consent and sends camera frames without requesting GPS',
     (tester) async {

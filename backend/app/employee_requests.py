@@ -116,16 +116,27 @@ def row_for(connection,request_id,*,lock=False):
     return row
 
 
+def owner_role(row):
+    with org.database() as connection:
+        current=connection.execute('SELECT role FROM assignments WHERE uid=%s',(row['owner_id'],)).fetchone()
+    return 'regionalManager' if current and current['role']=='regionalManager' else row['owner_role']
+
+
 def may_read(user,row):
-    return row['owner_id'] == user.uid or org.can_approve_request(user.claims,user.uid,row['owner_id'],row['region_id'])
+    return row['owner_id'] == user.uid or org.can_approve_request(user.claims,user.uid,row['owner_id'],row['region_id'],owner_role(row))
 
 
 def approvers(owner):
-    if owner.claims['role'] != 'employee':
+    if owner.claims['role'] not in ('employee','regionalManager'):
         return []
     result = []
     for account in auth.list_users(max_results=1000,app=firebase_app()).iterate_all():
         claims = account.custom_claims or {}
+        if owner.claims['role']=='regionalManager':
+            if (not account.disabled and claims.get('active') is True and account.uid!=owner.uid
+                and (claims.get('role')=='director' or claims.get('admin') is True)):
+                result.append(account.uid)
+            continue
         if account.disabled or claims.get('active') is not True or claims.get('role') != 'regionalManager':
             continue
         try:
@@ -169,10 +180,13 @@ def submit(user,body):
 
 def review(user,request_id,body):
     with org.database() as connection:
-        connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',(user.uid,))
+        owner_id = row_for(connection,request_id)['owner_id']
+        # Account role changes share UID locks; a promotion cannot race approval.
+        for uid in sorted({user.uid,owner_id}):
+            connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s))',(uid,))
         reviewer = fresh_profile(user.uid)
         row = row_for(connection,request_id,lock=True)
-        if not org.can_approve_request(reviewer.claims,reviewer.uid,row['owner_id'],row['region_id']):
+        if not org.can_approve_request(reviewer.claims,reviewer.uid,row['owner_id'],row['region_id'],owner_role(row)):
             raise HTTPException(403,'Bạn không được duyệt đơn này.')
         if row['status'] != 'pending':
             raise HTTPException(409,'Đơn đã được xử lý trước đó. Vui lòng tải lại danh sách.')
@@ -197,11 +211,12 @@ def router_for(require_user):
         if not approvals:
             clause = 'owner_id=%s'
             params.append(user.uid)
-        elif person.claims['role'] == 'director':
+        elif person.claims['role'] == 'director' or person.claims.get('admin') is True:
             clause = 'true'
         elif person.claims['role'] == 'regionalManager':
-            clause = 'region_id=ANY(%s)'
-            params.append(person.claims.get('managedRegionIds',[]))
+            clause = '''region_id=ANY(%s) AND owner_role='employee' AND owner_id<>%s AND NOT EXISTS(
+                SELECT 1 FROM assignments a WHERE a.uid=employee_requests.owner_id AND a.role='regionalManager')'''
+            params.extend([person.claims.get('managedRegionIds',[]),person.uid])
         else:
             raise HTTPException(403,'Bạn không có quyền xem danh sách duyệt đơn.')
         with org.database() as connection:
@@ -220,7 +235,7 @@ def router_for(require_user):
             row = row_for(connection,request_id)
         if not may_read(person,row):
             raise HTTPException(403,'Bạn không có quyền xem đơn này.')
-        return {'request':row,'can_review':row['status']=='pending' and org.can_approve_request(person.claims,person.uid,row['owner_id'],row['region_id'])}
+        return {'request':row,'can_review':row['status']=='pending' and org.can_approve_request(person.claims,person.uid,row['owner_id'],row['region_id'],owner_role(row))}
 
     @router.patch('/{request_id}/review')
     def decide(request_id:str,body:ReviewRequest,user:User):

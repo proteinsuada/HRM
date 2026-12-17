@@ -14,12 +14,14 @@ class StoreLocationPickerView extends StatefulWidget {
     this.radiusMeters = 100,
     this.searchRepository,
     this.tileProvider,
+    this.locationLabel = 'điểm bán',
   });
   final LatLng? initialLocation;
   final String initialQuery;
   final int radiusMeters;
   final MapSearchRepository? searchRepository;
   final TileProvider? tileProvider;
+  final String locationLabel;
 
   @override
   State<StoreLocationPickerView> createState() =>
@@ -132,7 +134,7 @@ class _StoreLocationPickerViewState extends State<StoreLocationPickerView> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: AppBar(title: const Text('Chọn vị trí điểm bán')),
+      appBar: AppBar(title: Text('Chọn vị trí ${widget.locationLabel}')),
       body: Stack(
         children: [
           FlutterMap(
@@ -230,7 +232,7 @@ class _StoreLocationPickerViewState extends State<StoreLocationPickerView> {
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         counterText: '',
-                        labelText: 'Tìm địa chỉ, tên điểm bán',
+                        labelText: 'Tìm địa chỉ, tên ${widget.locationLabel}',
                         hintText: 'Thêm quận/huyện, thành phố để tìm chính xác',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: IconButton(
@@ -368,7 +370,7 @@ class _StoreLocationPickerViewState extends State<StoreLocationPickerView> {
             children: [
               Text(
                 _selected == null
-                    ? 'Chạm vào bản đồ để đặt ghim điểm bán.'
+                    ? 'Chạm vào bản đồ để đặt ghim ${widget.locationLabel}.'
                     : '${_selected!.latitude.toStringAsFixed(6)}, ${_selected!.longitude.toStringAsFixed(6)}',
                 key: const Key('store-location-coordinates'),
               ),

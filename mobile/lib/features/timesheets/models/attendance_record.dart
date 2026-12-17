@@ -4,11 +4,14 @@ class AttendanceRecord {
     required this.date,
     this.checkIn,
     this.checkOut,
+    this.checkInLocation,
+    this.checkOutLocation,
   });
   final String employeeId;
   final DateTime date;
   final DateTime? checkIn;
   final DateTime? checkOut;
+  final String? checkInLocation, checkOutLocation;
 
   AttendanceRecord withTimes({DateTime? checkIn, DateTime? checkOut}) =>
       AttendanceRecord(
@@ -16,6 +19,8 @@ class AttendanceRecord {
         date: date,
         checkIn: checkIn ?? this.checkIn,
         checkOut: checkOut ?? this.checkOut,
+        checkInLocation: checkInLocation,
+        checkOutLocation: checkOutLocation,
       );
 }
 

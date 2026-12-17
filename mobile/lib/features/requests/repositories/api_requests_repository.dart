@@ -17,6 +17,7 @@ EmployeeRequest requestFromJson(Map<String, dynamic> v) {
     id: v['id'] as String,
     ownerId: v['owner_id'] as String,
     ownerName: v['owner_name'] as String,
+    ownerRole: v['owner_role'] as String? ?? 'employee',
     regionId: v['region_id'] as String,
     regionName: v['region_name'] as String,
     storeName: v['store_name'] as String? ?? '',

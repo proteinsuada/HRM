@@ -193,7 +193,7 @@ abstract final class HomeSheets {
         context,
         MaterialPageRoute(
           builder: (_) =>
-              controller.session.current.value?.role == UserRole.employee
+              controller.session.current.value?.role != UserRole.director
               ? const AttendanceView()
               : const FaceReviewsView(),
         ),

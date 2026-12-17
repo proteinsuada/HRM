@@ -43,9 +43,6 @@ class TimesheetDay {
       if (record.checkIn != null &&
           record.checkOut == null &&
           asOf != null &&
-          asOf!.year == date.year &&
-          asOf!.month == date.month &&
-          asOf!.day == date.day &&
           !asOf!.isBefore(record.checkIn!) &&
           asOf!.isBefore(plannedEnd)) {
         return TimesheetDayStatus.inProgress;

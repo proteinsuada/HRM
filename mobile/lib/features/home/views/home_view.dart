@@ -4,6 +4,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/access/user_session.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
+import '../../../core/branding/app_brand.dart';
+import '../../../core/widgets/brand_mark.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/pastel_icon.dart';
 import '../../../core/widgets/section_heading.dart';
@@ -18,6 +20,8 @@ import 'widgets/kpi_card.dart';
 import '../../kpi/views/live_kpi_card.dart';
 import '../../notifications/views/notifications_view.dart';
 import 'widgets/task_list.dart';
+import '../../attendance/views/face_reviews_view.dart';
+import '../../attendance/views/attendance_management_view.dart';
 
 class HomeView extends GetView<HomeController> {
   const HomeView({super.key});
@@ -186,29 +190,20 @@ class HomeView extends GetView<HomeController> {
     padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
     child: Row(
       children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(
-            Icons.grid_view_rounded,
-            size: 19,
-            color: Colors.white,
-          ),
-        ),
+        const BrandMark(size: 32, radius: 10),
         const SizedBox(width: 9),
-        const Text(
-          'HRM',
-          style: TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.5,
+        const Expanded(
+          child: Text(
+            AppBrand.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.5,
+            ),
           ),
         ),
-        const Spacer(),
         TextButton(
           onPressed: () => HomeSheets.demo(context, controller),
           child: const Text(
@@ -303,9 +298,10 @@ class HomeView extends GetView<HomeController> {
         ),
         const SizedBox(height: 24),
         if (controller.session.allowUserSwitch ||
-            controller.session.current.value!.role == UserRole.employee)
+            controller.session.current.value!.role != UserRole.director)
           AttendanceCard(
             data: data,
+            isDemo: controller.session.allowUserSwitch,
             onAttendance: () => HomeSheets.attendance(context, controller),
           )
         else
@@ -313,6 +309,28 @@ class HomeView extends GetView<HomeController> {
             onPressed: () => HomeSheets.attendance(context, controller),
             icon: const Icon(Icons.face_outlined),
             label: const Text('Xác minh khuôn mặt nhân viên'),
+          ),
+        if (!controller.session.allowUserSwitch &&
+            controller.session.current.value!.role == UserRole.regionalManager)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => const FaceReviewsView()),
+            ),
+            icon: const Icon(Icons.face_outlined),
+            label: const Text('Xác minh khuôn mặt nhân viên'),
+          ),
+        if (!controller.session.allowUserSwitch &&
+            controller.session.current.value!.role == UserRole.director)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const AttendanceManagementView(),
+              ),
+            ),
+            icon: const Icon(Icons.business_outlined),
+            label: const Text('Văn phòng & lịch quản lý'),
           ),
         const SizedBox(height: 24),
         const SectionHeading(title: 'Tiện ích của bạn'),

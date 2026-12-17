@@ -42,11 +42,12 @@ def create_request_notification(connection,uid,request_id,title,body):
 def visible_query(user):
     claims = org.effective_claims(user.uid,user.claims)
     clause,params = "n.kind='training'", [user.uid]
-    if claims.get('role') == 'director':
+    if claims.get('role') == 'director' or claims.get('admin') is True:
         clause += " OR (n.kind='requestApproval' AND r.owner_id<>%s)"
         params.append(user.uid)
     elif claims.get('role') == 'regionalManager':
-        clause += " OR (n.kind='requestApproval' AND r.owner_id<>%s AND r.region_id=ANY(%s))"
+        clause += """ OR (n.kind='requestApproval' AND r.owner_id<>%s AND r.region_id=ANY(%s)
+            AND r.owner_role='employee' AND NOT EXISTS(SELECT 1 FROM assignments a WHERE a.uid=r.owner_id AND a.role='regionalManager'))"""
         params.extend([user.uid,claims.get('managedRegionIds',[])])
     report_clause='n.report_employee_uid=%s'
     report_params=[user.uid]

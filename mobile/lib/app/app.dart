@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
 import '../core/theme/app_theme.dart';
+import '../core/branding/app_brand.dart';
 import '../features/home/bindings/home_binding.dart';
 import '../features/home/views/home_view.dart';
 import 'app_routes.dart';
@@ -43,7 +44,7 @@ class HrmApp extends StatelessWidget {
   const HrmApp({super.key});
   @override
   Widget build(BuildContext context) => GetMaterialApp(
-    title: 'HRM • Không gian làm việc',
+    title: AppBrand.name,
     debugShowCheckedModeBanner: false,
     theme: AppTheme.light,
     locale: const Locale('vi', 'VN'),

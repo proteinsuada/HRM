@@ -122,6 +122,7 @@ class EmployeeRequest {
     this.reviewedAt,
     this.reviewNote,
     this.storeName = '',
+    this.ownerRole = 'employee',
   });
   final String id;
   final String ownerId;
@@ -136,6 +137,7 @@ class EmployeeRequest {
   final DateTime? reviewedAt;
   final String? reviewNote;
   final String storeName;
+  final String ownerRole;
 
   EmployeeRequest reviewed({
     required RequestStatus status,
@@ -156,6 +158,7 @@ class EmployeeRequest {
     reviewedAt: at,
     reviewNote: note,
     storeName: storeName,
+    ownerRole: ownerRole,
   );
 }
 

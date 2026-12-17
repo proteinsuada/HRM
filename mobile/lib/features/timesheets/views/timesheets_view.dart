@@ -343,6 +343,16 @@ class TimesheetsView extends GetView<TimesheetsController> {
               Text('Ra: ${attendanceTime(day.record.checkOut)}'),
             ],
           ),
+          if (day.record.checkInLocation != null)
+            Text(
+              'Vào tại: ${day.record.checkInLocation}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (day.record.checkOutLocation != null)
+            Text(
+              'Ra tại: ${day.record.checkOutLocation}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const SizedBox(height: 8),
           Text(
             day.statusLabel,

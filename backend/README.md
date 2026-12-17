@@ -3,6 +3,24 @@
 GPS and face attendance setup, operating rules, biometric backup and limitations:
 [Chấm công GPS và khuôn mặt](../mobile/docs/ATTENDANCE.md).
 
+Regional managers use the Android attendance flow with the same live camera,
+GPS accuracy, freshness and server-time checks as staff. Directors configure
+**Văn phòng & lịch quản lý** from Home: separate offices with map coordinates,
+radius and explicit manager grants, weekly schedules with an effective date,
+and individual day overrides/days off. No manager schedule or office is seeded.
+Managers may also attend at any currently assigned regional store with GPS,
+without granting each store individually. Entry and exit may be at different
+eligible locations in the same shift; both location snapshots are retained.
+Directors verify manager face enrollment and approve manager requests; managers
+cannot approve their own or another manager's identity or requests. Managers
+see their own and their regional employees' timesheets. Payroll rules are unchanged.
+
+Migration `0015_manager_attendance` adds offices/grants, versioned weekly manager
+schedules, day overrides and separate punch location snapshots. Existing staff
+attendance fields and evidence remain intact. Director configuration endpoints
+are under `/api/attendance/management`; `/api/attendance/resolve-location` returns
+the caller's current permitted locations matching the submitted challenge/GPS.
+
 Photo report workflow and combined database/image backup instructions:
 [Báo cáo hình ảnh](../mobile/docs/REPORTS.md).
 
