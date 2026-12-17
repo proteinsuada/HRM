@@ -123,6 +123,10 @@ abstract final class HomeSheets {
           Text(data.role, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
           Text('Nhân viên demo: ${data.employeeName}'),
+          if (controller.session.current.value!.employeeCode.isNotEmpty)
+            Text(
+              'Mã nhân viên: ${controller.session.current.value!.employeeCode}',
+            ),
           Text('Khu vực: ${controller.session.current.value!.regionName}'),
           Text(
             'Lịch làm việc: ${controller.session.current.value!.schedule.label}',

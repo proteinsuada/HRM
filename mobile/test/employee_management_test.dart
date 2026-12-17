@@ -13,6 +13,7 @@ import 'support/organization_stub.dart';
 
 const account = EmployeeAccount(
   uid: 'employee-1',
+  employeeCode: 'NV000001',
   username: 'nv001',
   name: 'Nguyễn Văn An',
   regionId: 'south',
@@ -45,6 +46,7 @@ class EmployeesStub implements EmployeeRepository {
     final old = rows[index];
     final updated = EmployeeAccount(
       uid: uid,
+      employeeCode: old.employeeCode,
       username: employee.username,
       name: employee.name,
       regionId: employee.regionId,
@@ -87,6 +89,7 @@ class EmployeesStub implements EmployeeRepository {
   Future<EmployeeAccount> setEnabled(String uid, bool enabled) async {
     final row = EmployeeAccount(
       uid: uid,
+      employeeCode: account.employeeCode,
       username: account.username,
       name: account.name,
       regionId: account.regionId,
@@ -128,6 +131,7 @@ void main() {
         return http.Response(
           jsonEncode({
             'uid': 'employee-1',
+            'employee_code': 'NV000001',
             'username': 'nv001',
             'name': 'Nguyễn Văn An',
             'region_id': 'south',
@@ -154,6 +158,7 @@ void main() {
         ),
       );
       expect(employee.uid, 'employee-1');
+      expect(employee.employeeCode, 'NV000001');
     },
   );
 
@@ -224,6 +229,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.creates, 1);
       expect(find.text('Nguyễn Văn An'), findsOneWidget);
+      expect(find.text('Mã nhân viên: NV000001'), findsOneWidget);
       expect(Get.find<SessionService>().current.value!.userId, admin.userId);
       await tester.ensureVisible(
         find.byKey(const Key('employee-status-employee-1')),
@@ -241,6 +247,17 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Employee codes can be used to find an account', (tester) async {
+    await mount(tester, initialRows: const [account]);
+    await tester.enterText(find.byType(TextField).first, 'nv000001');
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn Văn An'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'NV999999');
+    await tester.pumpAndSettle();
+    expect(find.text('Nguyễn Văn An'), findsNothing);
+    expect(find.text('Không tìm thấy nhân viên phù hợp.'), findsOneWidget);
+  });
 
   testWidgets('Duplicate username keeps form open for correction', (
     tester,

@@ -69,6 +69,7 @@ class FirebaseSessionService extends GetxService with WidgetsBindingObserver {
       if (session.revision != revision || !session.isAuthenticated) return;
       final old = session.current.value!;
       if (old.role != profile.role ||
+          old.employeeCode != profile.employeeCode ||
           old.isAdmin != profile.isAdmin ||
           old.regionId != profile.regionId ||
           old.storeId != profile.storeId ||

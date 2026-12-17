@@ -48,6 +48,16 @@ def visible_query(user):
     elif claims.get('role') == 'regionalManager':
         clause += " OR (n.kind='requestApproval' AND r.owner_id<>%s AND r.region_id=ANY(%s))"
         params.extend([user.uid,claims.get('managedRegionIds',[])])
+    report_clause='n.report_employee_uid=%s'
+    report_params=[user.uid]
+    if claims.get('role')=='director':
+        report_clause='true'; report_params=[]
+    elif claims.get('role')=='regionalManager':
+        report_clause+=''' OR EXISTS(SELECT 1 FROM assignments ra JOIN stores rs ON rs.id=ra.store_id
+            WHERE ra.uid=n.report_employee_uid AND ra.role='employee' AND rs.region_id=ANY(%s))'''
+        report_params.append(claims.get('managedRegionIds',[]))
+    clause+=" OR (n.kind IN ('reportAssigned','reportSubmitted','reportFeedback') AND ("+report_clause+'))'
+    params.extend(report_params)
     return ' FROM notifications n LEFT JOIN employee_requests r ON r.id=n.request_id WHERE n.uid=%s AND ('+clause+')',params
 
 
@@ -142,7 +152,7 @@ def router_for(require_user):
         query,params = visible_query(user)
         with org.database() as connection:
             unread = connection.execute('SELECT count(*) AS total'+query+' AND n.read_at IS NULL',params).fetchone()['total']
-            rows = connection.execute('SELECT n.id,n.kind,n.course_id,n.request_id,n.title,n.body,n.created_at,n.read_at'+query+
+            rows = connection.execute('SELECT n.id,n.kind,n.course_id,n.request_id,n.report_id,n.report_employee_uid,n.title,n.body,n.created_at,n.read_at'+query+
                 ' ORDER BY n.created_at DESC,n.id DESC LIMIT %s OFFSET %s',(*params,limit+1,offset)).fetchall()
         return {'notifications': rows[:limit], 'unread': unread, 'has_more': len(rows)>limit}
 

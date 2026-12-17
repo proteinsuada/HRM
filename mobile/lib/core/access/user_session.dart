@@ -45,6 +45,7 @@ class UserSession {
     this.isAdmin = false,
     this.storeId = '',
     this.storeName = '',
+    this.employeeCode = '',
   });
   final String userId;
   final String name;
@@ -56,7 +57,7 @@ class UserSession {
   final WorkSchedule schedule;
   final List<String> managedRegionIds;
   final bool isAdmin;
-  final String storeId, storeName;
+  final String storeId, storeName, employeeCode;
 }
 
 abstract final class DemoAccounts {

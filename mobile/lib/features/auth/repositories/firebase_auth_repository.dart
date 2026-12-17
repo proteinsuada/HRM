@@ -43,6 +43,7 @@ class FirebaseAuthRepository implements AuthRepository {
         : 'Nhân viên';
     return UserSession(
       userId: uid,
+      employeeCode: claims['employeeCode'] as String? ?? '',
       name: name,
       initials: name
           .split(RegExp(r'\s+'))

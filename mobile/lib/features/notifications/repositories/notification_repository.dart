@@ -5,7 +5,17 @@ String? notificationDestination(
   String kind, {
   String courseId = '',
   String requestId = '',
+  String reportId = '',
+  String reportEmployeeUid = '',
 }) {
+  if (reportId.isNotEmpty) {
+    final base = '${AppRoutes.reports}/${Uri.encodeComponent(reportId)}';
+    if (kind == 'reportAssigned') return base;
+    if ((kind == 'reportSubmitted' || kind == 'reportFeedback') &&
+        reportEmployeeUid.isNotEmpty) {
+      return '$base/people/${Uri.encodeComponent(reportEmployeeUid)}';
+    }
+  }
   if (kind == 'requestApproval' && requestId.isNotEmpty) {
     return '${AppRoutes.requestDetail}/${Uri.encodeComponent(requestId)}';
   }
@@ -20,6 +30,8 @@ class HrmNotification {
     required this.id,
     this.courseId = '',
     this.requestId = '',
+    this.reportId = '',
+    this.reportEmployeeUid = '',
     this.kind = 'training',
     required this.title,
     required this.body,
@@ -30,15 +42,29 @@ class HrmNotification {
     id: v['id'] as String,
     courseId: v['course_id'] as String? ?? '',
     requestId: v['request_id'] as String? ?? '',
+    reportId: v['report_id'] as String? ?? '',
+    reportEmployeeUid: v['report_employee_uid'] as String? ?? '',
     kind: v['kind'] as String? ?? 'training',
     title: v['title'] as String,
     body: v['body'] as String,
     createdAt: DateTime.parse(v['created_at'] as String),
     isRead: v['read_at'] != null,
   );
-  final String id, courseId, requestId, kind, title, body;
-  String? get destination =>
-      notificationDestination(kind, courseId: courseId, requestId: requestId);
+  final String id,
+      courseId,
+      requestId,
+      reportId,
+      reportEmployeeUid,
+      kind,
+      title,
+      body;
+  String? get destination => notificationDestination(
+    kind,
+    courseId: courseId,
+    requestId: requestId,
+    reportId: reportId,
+    reportEmployeeUid: reportEmployeeUid,
+  );
   final DateTime createdAt;
   final bool isRead;
 }

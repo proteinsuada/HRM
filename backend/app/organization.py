@@ -46,11 +46,26 @@ def save_assignment(uid, role, region_id, store_id):
         return put_assignment(connection, uid, role, region_id, store_id)
 
 
+def ensure_employee_code(connection, uid):
+    existing=connection.execute('SELECT code FROM employee_identifiers WHERE uid=%s',(uid,)).fetchone()
+    if existing:
+        return existing['code']
+    return connection.execute('''INSERT INTO employee_identifiers(uid) VALUES(%s)
+        ON CONFLICT(uid) DO UPDATE SET uid=EXCLUDED.uid RETURNING code''',(uid,)).fetchone()['code']
+
+
+def employee_code(uid):
+    with database() as connection:
+        row=connection.execute('SELECT code FROM employee_identifiers WHERE uid=%s',(uid,)).fetchone()
+        return row['code'] if row else ''
+
+
 def put_assignment(connection, uid, role, region_id, store_id):
     claims = validate_assignment(connection, role, region_id, store_id, lock_store=True)
     connection.execute('INSERT INTO assignments(uid,role,region_id,store_id) VALUES(%s,%s,%s,%s) ON CONFLICT(uid) DO UPDATE SET role=EXCLUDED.role, region_id=EXCLUDED.region_id, store_id=EXCLUDED.store_id',
                        (uid, role, region_id if role == 'regionalManager' else None,
                         store_id if role == 'employee' else None))
+    ensure_employee_code(connection,uid)
     return claims
 
 

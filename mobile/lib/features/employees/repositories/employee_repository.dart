@@ -8,6 +8,7 @@ class EmployeeAccount {
     required this.uid,
     required this.username,
     required this.name,
+    this.employeeCode = '',
     required this.regionId,
     required this.regionName,
     required this.location,
@@ -19,6 +20,7 @@ class EmployeeAccount {
       EmployeeAccount(
         uid: json['uid'] as String,
         username: json['username'] as String,
+        employeeCode: json['employee_code'] as String? ?? '',
         name: json['name'] as String,
         regionId: json['region_id'] as String,
         regionName: json['region_name'] as String,
@@ -27,7 +29,13 @@ class EmployeeAccount {
         role: json['role'] as String? ?? 'employee',
         storeId: json['store_id'] as String? ?? '',
       );
-  final String uid, username, name, regionId, regionName, location;
+  final String uid,
+      username,
+      name,
+      regionId,
+      regionName,
+      location,
+      employeeCode;
   final bool enabled;
   final String role, storeId;
 }

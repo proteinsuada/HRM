@@ -10,6 +10,7 @@ from psycopg import sql
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from app.database import database
+from app.organization import ensure_employee_code
 
 TABLES = {'regions': ('id', 'code', 'name'),
           'stores': ('id', 'code', 'name', 'address', 'region_id'),
@@ -56,6 +57,8 @@ def migrate(source, backup_dir=None):
                     cursor.executemany(query, records[table])
             if not all(same_rows(read_target(connection, t, cols), records[t]) for t, cols in TABLES.items()):
                 raise RuntimeError('Data verification failed; PostgreSQL import rolled back.')
+        for assignment in records['assignments']:
+            ensure_employee_code(connection,assignment[0])
     counts = {table: len(rows) for table, rows in records.items()}
     print('Verified PostgreSQL data:', ', '.join(f'{table}={count}' for table, count in counts.items()))
     print(f'SQLite backup retained at: {snapshot}')

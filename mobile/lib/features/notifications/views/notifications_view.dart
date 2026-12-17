@@ -160,7 +160,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Nhận thông báo đẩy khi có khóa đào tạo mới. Đơn từ chỉ thông báo tại chuông trong ứng dụng.',
+                          'Nhận thông báo đẩy khi có khóa đào tạo mới. Đơn từ và báo cáo chỉ thông báo tại chuông trong ứng dụng.',
                         ),
                         const SizedBox(height: 12),
                         if (_service!.pushEnabled.value)

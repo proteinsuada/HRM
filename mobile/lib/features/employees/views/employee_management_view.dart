@@ -93,6 +93,7 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
   Future<void> _create() async {
     if (_mutating || _session.current.value?.isAdmin != true) return;
     final revision = _session.revision;
+    String? createdCode;
     final created = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -106,6 +107,7 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
               );
             }
             final account = await _repository.create(draft);
+            createdCode = account.employeeCode;
             if (mounted && _session.revision == revision) {
               setState(() => _employees.insert(0, account));
             }
@@ -115,7 +117,13 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
     );
     if (mounted && created == true && _session.revision == revision) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã tạo tài khoản nhân viên.')),
+        SnackBar(
+          content: Text(
+            createdCode?.isNotEmpty == true
+                ? 'Đã tạo tài khoản nhân viên • Mã $createdCode'
+                : 'Đã tạo tài khoản nhân viên.',
+          ),
+        ),
       );
     }
   }
@@ -249,9 +257,9 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
   Widget build(BuildContext context) {
     final rows = _employees
         .where(
-          (e) => '${e.name} ${e.username} ${e.location}'.toLowerCase().contains(
-            _query.toLowerCase(),
-          ),
+          (e) => '${e.employeeCode} ${e.name} ${e.username} ${e.location}'
+              .toLowerCase()
+              .contains(_query.toLowerCase()),
         )
         .toList();
     return Scaffold(
@@ -327,6 +335,8 @@ class _EmployeeManagementViewState extends State<EmployeeManagementView> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             Text('Tên đăng nhập: ${employee.username}'),
+                            if (employee.employeeCode.isNotEmpty)
+                              Text('Mã nhân viên: ${employee.employeeCode}'),
                             Text(
                               employee.role == 'regionalManager'
                                   ? 'Quản lý khu vực'

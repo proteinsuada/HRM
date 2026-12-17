@@ -124,6 +124,7 @@ void main() {
             jsonEncode({
               'active': true,
               'role': 'employee',
+              'employeeCode': 'NV000123',
               'regionId': 'new-region',
               'storeId': 'store-1',
               'storeName': 'Store 1',
@@ -139,6 +140,7 @@ void main() {
       ).signIn(username: 'nv001', password: 'test-password');
       expect(profile.regionId, 'new-region');
       expect(profile.storeId, 'store-1');
+      expect(profile.employeeCode, 'NV000123');
     },
   );
 

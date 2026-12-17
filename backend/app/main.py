@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from .firebase import firebase_app
 from . import organization as org
 from . import kpi
-from . import training, notifications, employee_requests, sales, payroll
+from . import training, notifications, employee_requests, sales, payroll, reports
 
 app = FastAPI(title='HRM Employee Administration', lifespan=notifications.lifespan)
 app.add_middleware(
@@ -26,6 +26,9 @@ app.add_middleware(
 )
 logger = logging.getLogger('hrm.audit')
 bearer = HTTPBearer(auto_error=False)
+# Firebase can issue a token a second ahead of a local development machine.
+# Keep the allowance small; signature, project and revocation checks still apply.
+TOKEN_CLOCK_SKEW_SECONDS = 5
 
 
 @app.exception_handler(RequestValidationError)
@@ -48,7 +51,8 @@ def require_admin(credential: Annotated[HTTPAuthorizationCredentials | None, Dep
     if not credential or credential.scheme.lower() != 'bearer':
         raise HTTPException(401, 'Vui lòng đăng nhập.')
     try:
-        decoded = auth.verify_id_token(credential.credentials, app=firebase_app(), check_revoked=True)
+        decoded = auth.verify_id_token(credential.credentials, app=firebase_app(), check_revoked=True,
+                                       clock_skew_seconds=TOKEN_CLOCK_SKEW_SECONDS)
         user = auth.get_user(decoded['uid'], app=firebase_app())
     except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
             auth.UserDisabledError, auth.UserNotFoundError, ValueError):
@@ -66,7 +70,8 @@ def require_user(credential: Annotated[HTTPAuthorizationCredentials | None, Depe
     if not credential or credential.scheme.lower() != 'bearer':
         raise HTTPException(401, 'Vui lòng đăng nhập.')
     try:
-        decoded = auth.verify_id_token(credential.credentials, app=firebase_app(), check_revoked=True)
+        decoded = auth.verify_id_token(credential.credentials, app=firebase_app(), check_revoked=True,
+                                       clock_skew_seconds=TOKEN_CLOCK_SKEW_SECONDS)
         user = auth.get_user(decoded['uid'], app=firebase_app())
     except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError,
             auth.UserDisabledError, auth.UserNotFoundError, ValueError):
@@ -120,6 +125,7 @@ def employee_record(user):
     claims = org.effective_claims(user.uid, user.custom_claims or {})
     return {
         'uid': user.uid, 'username': (user.email or '').split('@')[0],
+        'employee_code': org.employee_code(user.uid),
         'name': user.display_name or '', 'region_id': claims.get('regionId', ''),
         'region_name': claims.get('regionName', ''), 'location': claims.get('location', ''),
         'role': claims.get('role', 'employee'), 'store_id': claims.get('storeId', ''),
@@ -160,13 +166,14 @@ def create_employee(body: CreateEmployee, admin: Annotated[str, Depends(require_
     except auth.EmailAlreadyExistsError:
         raise HTTPException(409, 'Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.') from None
     try:
-        assignment = org.save_assignment(user.uid, body.role, body.region_id, body.store_id)
-        auth.set_custom_user_claims(user.uid, {
-            # Keep tokens small: mutable display names come from /api/me.
-            **{key: assignment[key] for key in ('role', 'regionId', 'storeId', 'managedRegionIds', 'orgAssigned')},
-            'active': True, 'admin': False,
-        }, app=firebase_app())
-        user = auth.update_user(user.uid, disabled=False, app=firebase_app())
+        with org.database() as connection:
+            assignment = org.put_assignment(connection,user.uid,body.role,body.region_id,body.store_id)
+            auth.set_custom_user_claims(user.uid, {
+                # Keep tokens small: mutable display names come from /api/me.
+                **{key: assignment[key] for key in ('role', 'regionId', 'storeId', 'managedRegionIds', 'orgAssigned')},
+                'active': True, 'admin': False,
+            }, app=firebase_app())
+            user = auth.update_user(user.uid, disabled=False, app=firebase_app())
     except Exception:
         # Roll back this request's newly created identity if provisioning fails.
         try:
@@ -214,7 +221,7 @@ class StoreRegion(BaseModel):
 
 @app.get('/api/me')
 def my_assignment(user: Annotated[SimpleNamespace, Depends(require_user)]):
-    return org.effective_claims(user.uid, user.claims)
+    return {**org.effective_claims(user.uid, user.claims), 'employeeCode':org.employee_code(user.uid)}
 
 
 @app.get('/api/organization')
@@ -403,3 +410,4 @@ app.include_router(notifications.router_for(require_user))
 app.include_router(employee_requests.router_for(require_user))
 app.include_router(sales.router_for(require_user))
 app.include_router(payroll.router_for(require_user))
+app.include_router(reports.router_for(require_user))

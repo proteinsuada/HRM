@@ -7,6 +7,7 @@ abstract final class AppRoutes {
   static const products = '/products';
   static const confirmedRevenue = '/sales/confirmed';
   static const training = '/training';
+  static const reports = '/reports';
   static const notifications = '/notifications';
   static const schedule = '/schedule';
   static const createRequest = '/requests/create';

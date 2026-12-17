@@ -1,5 +1,8 @@
 # HRM backend
 
+Photo report workflow and combined database/image backup instructions:
+[Báo cáo hình ảnh](../mobile/docs/REPORTS.md).
+
 FastAPI provides the employee account administration API. Firebase Admin SDK
 credentials stay on the backend; the Flutter client sends only its signed-in
 user's Firebase ID token. Every administration endpoint verifies the token,
@@ -8,6 +11,21 @@ claims. New accounts have the `employee` or `regionalManager` role, never admin.
 Regions, stores and assignments are persisted in PostgreSQL, configured by
 `DATABASE_URL` in `backend/.env`. Schema changes are managed by Alembic.
 Firebase identities and existing UID/region/store IDs remain unchanged.
+
+Employee and regional-manager accounts receive a permanent code such as
+`NV000001` from PostgreSQL when provisioned. Migration `0012_employee_identifiers`
+also assigns codes to existing account assignments. The database identity and
+unique constraints prevent duplicates during concurrent creation. Codes stay
+the same after renaming, transfers, role changes or locking; deleting an account
+retains its identifier, so another account never reuses it. Failed provisioning
+may leave gaps in the sequence. The code is shown in employee management and
+the personal profile; login continues to use the assigned username.
+
+Token verification tolerates at most five seconds of clock drift using Firebase
+Admin's [`clock_skew_seconds`](https://firebase.google.com/docs/reference/admin/python/firebase_admin.auth#verify_id_token).
+This avoids rejecting newly issued tokens when a local Windows clock is slightly
+behind Firebase. Signature, project, revocation and current-account checks remain
+enabled. Server clocks should still use automatic time synchronization.
 
 ## Run locally on Windows
 

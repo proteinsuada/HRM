@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class ApiFailure implements Exception {
-  const ApiFailure(this.message);
+  const ApiFailure(this.message, {this.statusCode});
   final String message;
+  final int? statusCode;
 }
 
 class HrmApiClient {
@@ -35,6 +36,7 @@ class HrmApiClient {
     String method,
     String path, {
     Object? body,
+    Uint8List? bytes,
     String? pageToken,
   }) async {
     try {
@@ -50,12 +52,16 @@ class HrmApiClient {
       final request = http.Request(method, uri)
         ..headers.addAll({
           'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
+          'Content-Type': bytes == null
+              ? 'application/json'
+              : 'application/octet-stream',
         });
       if (body != null) request.body = jsonEncode(body);
+      if (bytes != null) request.bodyBytes = bytes;
+      final timeout = Duration(seconds: bytes == null ? 30 : 120);
       final response = await http.Response.fromStream(
-        await _client.send(request).timeout(const Duration(seconds: 30)),
-      ).timeout(const Duration(seconds: 30));
+        await _client.send(request).timeout(timeout),
+      ).timeout(timeout);
       final data =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       if (response.statusCode >= 400) {
@@ -63,6 +69,7 @@ class HrmApiClient {
           data['detail'] is String
               ? data['detail'] as String
               : 'Thông tin không hợp lệ. Vui lòng kiểm tra và thử lại.',
+          statusCode: response.statusCode,
         );
       }
       return data;
@@ -72,6 +79,33 @@ class HrmApiClient {
       throw const ApiFailure('Máy chủ phản hồi chậm. Vui lòng thử lại.');
     } catch (_) {
       throw const ApiFailure('Không thể kết nối dịch vụ. Vui lòng thử lại.');
+    }
+  }
+
+  Future<Uint8List> download(String path) async {
+    try {
+      final token = await _tokenProvider();
+      if (token == null) throw const ApiFailure('Vui lòng đăng nhập lại.');
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl$path'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 60));
+      if (response.statusCode >= 400) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        throw ApiFailure(
+          data['detail'] is String
+              ? data['detail'] as String
+              : 'Chưa thể tải ảnh.',
+          statusCode: response.statusCode,
+        );
+      }
+      return response.bodyBytes;
+    } on ApiFailure {
+      rethrow;
+    } catch (_) {
+      throw const ApiFailure('Chưa thể tải ảnh. Vui lòng thử lại.');
     }
   }
 }

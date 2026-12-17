@@ -160,8 +160,15 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                     Text(
                       _editing
                           ? 'Cập nhật thông tin và phân công. Mật khẩu hiện tại được giữ nguyên.'
-                          : 'Tạo tài khoản đăng nhập cho nhân viên. Bạn cung cấp tên đăng nhập và mật khẩu ban đầu cho nhân viên sau khi tạo.',
+                          : 'Mã nhân viên được tự động cấp khi tạo tài khoản. Bạn cung cấp tên đăng nhập và mật khẩu ban đầu cho nhân viên sau khi tạo.',
                     ),
+                    if (_editing && widget.existing!.employeeCode.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          'Mã nhân viên: ${widget.existing!.employeeCode}',
+                        ),
+                      ),
                     const SizedBox(height: 20),
                     TextFormField(
                       key: const Key('employee-name'),

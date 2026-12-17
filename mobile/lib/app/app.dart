@@ -18,6 +18,9 @@ import '../features/sales/views/sales_view.dart';
 import '../features/sales/views/products_view.dart';
 import '../features/sales/views/payroll_revenue_view.dart';
 import '../features/payroll/views/payroll_view.dart';
+import '../features/reports/views/reports_view.dart';
+import '../features/reports/views/report_detail_view.dart';
+import '../features/reports/views/report_person_view.dart';
 import '../features/training/views/training_view.dart';
 import '../features/training/views/training_detail_view.dart';
 import '../features/notifications/views/notifications_view.dart';
@@ -53,6 +56,25 @@ class HrmApp extends StatelessWidget {
         ? AppRoutes.home
         : AppRoutes.login,
     getPages: [
+      GetPage(
+        name: AppRoutes.reports,
+        page: () => const ReportsView(),
+        middlewares: [PermissionMiddleware(AppPermission.viewReports)],
+      ),
+      GetPage(
+        name: '${AppRoutes.reports}/:reportId/people/:uid',
+        page: () => ReportPersonView(
+          reportId: Get.parameters['reportId'] ?? '',
+          employeeUid: Get.parameters['uid'] ?? '',
+        ),
+        middlewares: [PermissionMiddleware(AppPermission.viewReports)],
+      ),
+      GetPage(
+        name: '${AppRoutes.reports}/:reportId',
+        page: () =>
+            ReportDetailView(reportId: Get.parameters['reportId'] ?? ''),
+        middlewares: [PermissionMiddleware(AppPermission.viewReports)],
+      ),
       GetPage(
         name: AppRoutes.sales,
         page: () => SalesView(
@@ -165,6 +187,9 @@ class HrmApp extends StatelessWidget {
                         module == WorkspaceModule.closePayroll) &&
                     !Get.find<SessionService>().allowUserSwitch
               ? const PayrollView()
+              : module == WorkspaceModule.reports &&
+                    !Get.find<SessionService>().allowUserSwitch
+              ? const ReportsView()
               : module == WorkspaceModule.timesheets
               ? const TimesheetsView()
               : WorkspaceView(module: module),
@@ -172,6 +197,7 @@ class HrmApp extends StatelessWidget {
               Get.isRegistered<SessionService>() &&
                   !Get.find<SessionService>().allowUserSwitch &&
                   (module == WorkspaceModule.payroll ||
+                      module == WorkspaceModule.reports ||
                       module == WorkspaceModule.closePayroll)
               ? null
               : module == WorkspaceModule.timesheets
