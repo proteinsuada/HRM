@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/network/hrm_api_client.dart';
 import '../repositories/organization_repository.dart';
+import 'store_location_picker_view.dart';
 
 class OrganizationFormView extends StatefulWidget {
   const OrganizationFormView({
@@ -24,7 +26,10 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
   final _form = GlobalKey<FormState>();
   final _code = TextEditingController(),
       _name = TextEditingController(),
-      _address = TextEditingController();
+      _address = TextEditingController(),
+      _latitude = TextEditingController(),
+      _longitude = TextEditingController(),
+      _radius = TextEditingController();
   String? _region, _error;
   bool _busy = false;
   bool get _editing => widget.region != null || widget.store != null;
@@ -34,6 +39,9 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
     _code.text = widget.region?.code ?? widget.store?.code ?? '';
     _name.text = widget.region?.name ?? widget.store?.name ?? '';
     _address.text = widget.store?.address ?? '';
+    _latitude.text = widget.store?.latitude?.toString() ?? '';
+    _longitude.text = widget.store?.longitude?.toString() ?? '';
+    _radius.text = (widget.store?.attendanceRadiusMeters ?? 100).toString();
     _region = widget.store?.regionId;
   }
 
@@ -42,7 +50,54 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
     _code.dispose();
     _name.dispose();
     _address.dispose();
+    _latitude.dispose();
+    _longitude.dispose();
+    _radius.dispose();
     super.dispose();
+  }
+
+  double? _coordinate(String? value) =>
+      double.tryParse((value ?? '').trim().replaceAll(',', '.'));
+
+  String? _validateCoordinate(String? value, double limit, String label) {
+    final coordinate = _coordinate(value);
+    return coordinate == null ||
+            !coordinate.isFinite ||
+            coordinate.abs() > limit
+        ? '$label phải từ -${limit.toInt()} đến ${limit.toInt()}.'
+        : null;
+  }
+
+  Future<void> _chooseLocation() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    final latitude = _coordinate(_latitude.text);
+    final longitude = _coordinate(_longitude.text);
+    final valid =
+        latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
+        latitude.abs() <= 90 &&
+        longitude.abs() <= 180;
+    final radius = int.tryParse(_radius.text.trim());
+    final point = await Navigator.push<LatLng>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreLocationPickerView(
+          initialLocation: valid ? LatLng(latitude, longitude) : null,
+          initialQuery: _address.text.trim(),
+          radiusMeters: radius != null && radius >= 1 && radius <= 1000
+              ? radius
+              : 100,
+        ),
+      ),
+    );
+    if (!mounted || point == null) return;
+    setState(() {
+      _latitude.text = point.latitude.toString();
+      _longitude.text = point.longitude.toString();
+    });
   }
 
   Future<void> _save() async {
@@ -65,6 +120,9 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
           _name.text.trim(),
           _address.text.trim(),
           _region,
+          latitude: _coordinate(_latitude.text)!,
+          longitude: _coordinate(_longitude.text)!,
+          attendanceRadiusMeters: int.parse(_radius.text.trim()),
         );
       } else if (widget.regions) {
         await widget.repository.createRegion(
@@ -77,6 +135,9 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
           _name.text.trim(),
           _address.text.trim(),
           _region,
+          latitude: _coordinate(_latitude.text)!,
+          longitude: _coordinate(_longitude.text)!,
+          attendanceRadiusMeters: int.parse(_radius.text.trim()),
         );
       }
       if (mounted) Navigator.pop(context, true);
@@ -181,6 +242,73 @@ class _OrganizationFormViewState extends State<OrganizationFormView> {
                       const SizedBox(height: 12),
                       const Text(
                         'Có thể tạo điểm bán trước, sau đó thêm vào khu vực. Điểm bán phải thuộc khu vực trước khi cấp tài khoản nhân viên.',
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        'Vị trí chấm công',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Chọn vị trí trên bản đồ. Nhân viên được phân vào điểm bán sẽ dùng chung vị trí và bán kính này.',
+                      ),
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        key: const Key('organization-choose-location'),
+                        onPressed: _busy ? null : _chooseLocation,
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Chọn trên bản đồ'),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('organization-latitude'),
+                        controller: _latitude,
+                        enabled: !_busy,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Vĩ độ',
+                          hintText: 'Ví dụ: 21.028511',
+                        ),
+                        validator: (v) => _validateCoordinate(v, 90, 'Vĩ độ'),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('organization-longitude'),
+                        controller: _longitude,
+                        enabled: !_busy,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Kinh độ',
+                          hintText: 'Ví dụ: 105.804817',
+                        ),
+                        validator: (v) =>
+                            _validateCoordinate(v, 180, 'Kinh độ'),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        key: const Key('organization-attendance-radius'),
+                        controller: _radius,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Bán kính chấm công',
+                          suffixText: 'm',
+                          helperText: 'Từ 1 đến 1.000 m; mặc định 100 m.',
+                        ),
+                        validator: (v) {
+                          final radius = int.tryParse(v?.trim() ?? '');
+                          return radius == null || radius < 1 || radius > 1000
+                              ? 'Nhập bán kính từ 1 đến 1.000 m.'
+                              : null;
+                        },
                       ),
                     ],
                     if (_error != null)

@@ -13,8 +13,11 @@ class OrganizationStub implements OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  ) async {
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  }) async {
     final index = stores.indexWhere((s) => s.id == id);
     stores[index] = SalesStore(
       id: id,
@@ -23,6 +26,9 @@ class OrganizationStub implements OrganizationRepository {
       address: address,
       regionId: regionId,
       regionName: regions.where((r) => r.id == regionId).firstOrNull?.name,
+      latitude: latitude,
+      longitude: longitude,
+      attendanceRadiusMeters: attendanceRadiusMeters,
     );
   }
 
@@ -47,6 +53,8 @@ class OrganizationStub implements OrganizationRepository {
       address: 'Quận 7',
       regionId: 'south',
       regionName: 'Miền Nam',
+      latitude: 10.729,
+      longitude: 106.721,
     ),
   ];
   @override
@@ -64,8 +72,11 @@ class OrganizationStub implements OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  ) async {
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  }) async {
     stores.add(
       SalesStore(
         id: code.toLowerCase(),
@@ -74,6 +85,9 @@ class OrganizationStub implements OrganizationRepository {
         address: address,
         regionId: regionId,
         regionName: regions.where((r) => r.id == regionId).firstOrNull?.name,
+        latitude: latitude,
+        longitude: longitude,
+        attendanceRadiusMeters: attendanceRadiusMeters,
       ),
     );
   }
@@ -89,6 +103,9 @@ class OrganizationStub implements OrganizationRepository {
       address: old.address,
       regionId: regionId,
       regionName: regions.where((r) => r.id == regionId).firstOrNull?.name,
+      latitude: old.latitude,
+      longitude: old.longitude,
+      attendanceRadiusMeters: old.attendanceRadiusMeters,
     );
   }
 }

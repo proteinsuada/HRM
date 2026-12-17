@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from .firebase import firebase_app
 from . import organization as org
 from . import kpi
-from . import training, notifications, employee_requests, sales, payroll, reports
+from . import training, notifications, employee_requests, sales, payroll, reports, map_search
 
 app = FastAPI(title='HRM Employee Administration', lifespan=notifications.lifespan)
 app.add_middleware(
@@ -212,6 +212,9 @@ class RegionInput(BaseModel):
 class StoreInput(RegionInput):
     address: str = Field(min_length=2, max_length=160)
     region_id: str | None = Field(default=None, min_length=1, max_length=40)
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False, strict=True)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False, strict=True)
+    attendance_radius_meters: int = Field(default=100, ge=1, le=1000, strict=True)
 
 
 class StoreRegion(BaseModel):
@@ -219,9 +222,30 @@ class StoreRegion(BaseModel):
     region_id: str | None = Field(min_length=1, max_length=40)
 
 
+class MapSearchInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    query: str = Field(min_length=3, max_length=200)
+
+
+@app.post('/api/admin/map/search')
+def find_map_places(body: MapSearchInput, admin: Annotated[str, Depends(require_admin)]):
+    return {'places': map_search.search_places(body.query)}
+
+
 @app.get('/api/me')
 def my_assignment(user: Annotated[SimpleNamespace, Depends(require_user)]):
-    return {**org.effective_claims(user.uid, user.claims), 'employeeCode':org.employee_code(user.uid)}
+    current = org.effective_claims(user.uid, user.claims)
+    # Resolve GPS from the current store, never from Firebase claims or an
+    # employee-owned copy that could become stale after a transfer/store edit.
+    location = None
+    if current.get('role') == 'employee' and current.get('storeId'):
+        with org.database() as connection:
+            selected = org.store(connection, current['storeId'])
+            if selected['latitude'] is not None and selected['longitude'] is not None:
+                location = {'storeId': selected['id'], 'latitude': selected['latitude'],
+                            'longitude': selected['longitude'],
+                            'radiusMeters': selected['attendance_radius_meters']}
+    return {**current, 'employeeCode': org.employee_code(user.uid), 'attendanceLocation': location}
 
 
 @app.get('/api/organization')
@@ -245,8 +269,10 @@ def create_store(body: StoreInput, admin: Annotated[str, Depends(require_admin)]
         with org.database() as connection:
             if body.region_id:
                 org.region(connection, body.region_id)
-            connection.execute('INSERT INTO stores(id,code,name,address,region_id) VALUES(%s,%s,%s,%s,%s)',
-                               (body.code.lower(), body.code.upper(), body.name, body.address, body.region_id))
+            connection.execute('''INSERT INTO stores(id,code,name,address,region_id,
+                latitude,longitude,attendance_radius_meters) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''',
+                (body.code.lower(), body.code.upper(), body.name, body.address, body.region_id,
+                 body.latitude, body.longitude, body.attendance_radius_meters))
             return org.store(connection, body.code.lower())
     except psycopg.errors.UniqueViolation:
         raise HTTPException(409, 'Mã điểm bán đã tồn tại.') from None
@@ -301,8 +327,10 @@ def update_store(store_id: str, body: StoreInput, admin: Annotated[str, Depends(
             raise HTTPException(409, 'Điểm bán đang có nhân viên, không thể bỏ phân khu vực.')
         if body.region_id != current['region_id']:
             kpi.guard_store_move(connection, store_id)
-        connection.execute('UPDATE stores SET name=%s,address=%s,region_id=%s WHERE id=%s',
-                           (body.name, body.address, body.region_id, store_id))
+        connection.execute('''UPDATE stores SET name=%s,address=%s,region_id=%s,
+            latitude=%s,longitude=%s,attendance_radius_meters=%s WHERE id=%s''',
+            (body.name, body.address, body.region_id, body.latitude, body.longitude,
+             body.attendance_radius_meters, store_id))
         logger.info('store_updated actor=%s id=%s', admin, store_id)
         return org.store(connection, store_id)
 

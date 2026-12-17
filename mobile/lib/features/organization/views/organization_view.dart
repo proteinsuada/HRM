@@ -331,6 +331,21 @@ class _OrganizationViewState extends State<OrganizationView> {
                             Text(
                               'Khu vực: ${s.regionName ?? 'Chưa phân khu vực'}',
                             ),
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(s.attendanceLocationLabel),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
                             if (_admin)
                               InputDecorator(
                                 decoration: const InputDecoration(

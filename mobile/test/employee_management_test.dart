@@ -216,6 +216,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cửa hàng Quận 7').last);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('employee-attendance-location')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('GPS theo điểm bán: 10.729000, 106.721000'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.byKey(const Key('employee-create-submit')));
     await tester.pumpAndSettle();
   }

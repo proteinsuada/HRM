@@ -15,11 +15,14 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  flutter_map: 8.3.2
   flutter_web_plugins:
     sdk: flutter
   get: ^4.7.3
   http: ^1.7.0
   image_picker: ^1.2.3
+  latlong2: 0.10.1
+  url_launcher: 6.3.2
 
 dev_dependencies:
   flutter_test:

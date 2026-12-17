@@ -34,6 +34,8 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
   bool _busy = false, _obscure = true;
   String? _error;
   bool get _editing => widget.existing != null;
+  SalesStore? get _selectedStore =>
+      _directory?.stores.where((s) => s.id == _store).firstOrNull;
   @override
   void dispose() {
     for (final c in [_name, _username, _password, _confirm]) {
@@ -291,6 +293,25 @@ class _EmployeeFormViewState extends State<EmployeeFormView> {
                             ? null
                             : (v) => setState(() => _store = v),
                       ),
+                      if (_selectedStore case final store?)
+                        Padding(
+                          key: const Key('employee-attendance-location'),
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(Icons.location_on_outlined, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  store.hasAttendanceLocation
+                                      ? 'GPS theo điểm bán: ${store.attendanceLocationLabel}'
+                                      : 'Điểm bán chưa cấu hình GPS chấm công. Hãy bổ sung tọa độ tại mục Điểm bán.',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (!_loadingOrganization &&
                           _region != null &&
                           !(_directory?.stores.any(

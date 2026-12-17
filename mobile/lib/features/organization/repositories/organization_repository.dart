@@ -18,6 +18,9 @@ class SalesStore {
     required this.address,
     this.regionId,
     this.regionName,
+    this.latitude,
+    this.longitude,
+    this.attendanceRadiusMeters = 100,
   });
   factory SalesStore.fromJson(Map<String, dynamic> value) => SalesStore(
     id: value['id'] as String,
@@ -26,9 +29,18 @@ class SalesStore {
     address: value['address'] as String,
     regionId: value['region_id'] as String?,
     regionName: value['region_name'] as String?,
+    latitude: (value['latitude'] as num?)?.toDouble(),
+    longitude: (value['longitude'] as num?)?.toDouble(),
+    attendanceRadiusMeters: value['attendance_radius_meters'] as int? ?? 100,
   );
   final String id, code, name, address;
   final String? regionId, regionName;
+  final double? latitude, longitude;
+  final int attendanceRadiusMeters;
+  bool get hasAttendanceLocation => latitude != null && longitude != null;
+  String get attendanceLocationLabel => hasAttendanceLocation
+      ? '${latitude!.toStringAsFixed(6)}, ${longitude!.toStringAsFixed(6)} • Bán kính $attendanceRadiusMeters m'
+      : 'Chưa cấu hình GPS chấm công';
 }
 
 class OrganizationData {
@@ -44,8 +56,11 @@ abstract class OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  );
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  });
   Future<void> assignStore(String storeId, String? regionId);
   Future<void> updateRegion(String id, String code, String name);
   Future<void> updateStore(
@@ -53,8 +68,11 @@ abstract class OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  );
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  });
   Future<void> deleteRegion(String id);
   Future<void> deleteStore(String id);
 }
@@ -78,8 +96,11 @@ class ApiOrganizationRepository implements OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  ) async {
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  }) async {
     await _api.request(
       'PATCH',
       '/api/admin/stores/${Uri.encodeComponent(id)}',
@@ -88,6 +109,9 @@ class ApiOrganizationRepository implements OrganizationRepository {
         'name': name,
         'address': address,
         'region_id': regionId,
+        'latitude': latitude,
+        'longitude': longitude,
+        'attendance_radius_meters': attendanceRadiusMeters,
       },
     );
   }
@@ -135,8 +159,11 @@ class ApiOrganizationRepository implements OrganizationRepository {
     String code,
     String name,
     String address,
-    String? regionId,
-  ) async {
+    String? regionId, {
+    required double latitude,
+    required double longitude,
+    required int attendanceRadiusMeters,
+  }) async {
     await _api.request(
       'POST',
       '/api/admin/stores',
@@ -145,6 +172,9 @@ class ApiOrganizationRepository implements OrganizationRepository {
         'name': name,
         'address': address,
         'region_id': regionId,
+        'latitude': latitude,
+        'longitude': longitude,
+        'attendance_radius_meters': attendanceRadiusMeters,
       },
     );
   }

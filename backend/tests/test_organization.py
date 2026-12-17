@@ -10,7 +10,7 @@ def test_admin_creates_regions_stores_and_assigns_existing_store(api):
     assert response.status_code == 201
     assert response.json()['id'] == 'north'
     assert client.post('/api/admin/regions', headers=HEADERS, json={'code': 'north', 'name': 'Trùng mã'}).status_code == 409
-    response = client.post('/api/admin/stores', headers=HEADERS, json={'code': 'HN01', 'name': 'Hà Nội 1', 'address': 'Cầu Giấy'})
+    response = client.post('/api/admin/stores', headers=HEADERS, json={'code': 'HN01', 'name': 'Hà Nội 1', 'address': 'Cầu Giấy', 'latitude': 21.03, 'longitude': 105.8})
     assert response.status_code == 201 and response.json()['region_id'] is None
     response = client.patch('/api/admin/stores/hn01/region', headers=HEADERS, json={'region_id': 'north'})
     assert response.status_code == 200 and response.json()['region_name'] == 'Miền Bắc'
@@ -80,7 +80,7 @@ def test_new_stores_in_region_are_automatically_visible_to_manager(api):
     claims = main.org.save_assignment('manager', 'regionalManager', 'south', None)
     users['manager'] = record('manager', {**claims, 'active': True})
     headers = {'Authorization': 'Bearer manager'}
-    assert client.post('/api/admin/stores', headers=HEADERS, json={'code': 'Q1', 'name': 'Quận 1', 'address': 'Quận 1', 'region_id': 'south'}).status_code == 201
+    assert client.post('/api/admin/stores', headers=HEADERS, json={'code': 'Q1', 'name': 'Quận 1', 'address': 'Quận 1', 'region_id': 'south', 'latitude': 10.77, 'longitude': 106.7}).status_code == 201
     assert {s['id'] for s in client.get('/api/organization', headers=headers).json()['stores']} == {'q7', 'q1'}
 
 

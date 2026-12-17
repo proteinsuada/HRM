@@ -98,6 +98,38 @@ username, role, region, store and initial password. First create regions under
 **Khu vực**, create stores under **Điểm bán**, and add each store to a region.
 Employees must select a store in that region. Regional managers select a region
 and automatically cover all its stores, including stores added later.
+New stores require latitude and longitude plus an attendance radius (default
+100 metres; configurable from 1 to 1,000 metres). Store these coordinates from
+the actual store location on a map. Existing stores keep their data and show
+"Chưa cấu hình GPS chấm công" until an admin edits the store to add coordinates.
+An employee only selects a store: GPS is resolved from that current store,
+without copying it into the employee record or Firebase token. Store edits and
+employee transfers therefore take effect on the next profile/directory fetch.
+`GET /api/me` returns `attendanceLocation` with `storeId`, `latitude`, `longitude`
+and `radiusMeters`, or null for an unconfigured store/non-employee account.
+These are attendance location settings; shift/GPS/face verification is a
+separate attendance workflow.
+
+The store form also supports **Chọn trên bản đồ** on Android and Web. Pan/zoom,
+tap to place a pin, or submit an address search, then confirm the position.
+The attendance radius is drawn in metres. Confirming only fills the form;
+the store is persisted when **Lưu** is pressed. Back cancels the map selection.
+Tiles come from OpenStreetMap with visible linked attribution, an identified
+native client and flutter_map's default HTTP-aware caching; only visible tiles
+are requested, without offline downloads. The tile URL can be replaced using
+`--dart-define=HRM_MAP_TILE_URL=https://your-provider/{z}/{x}/{y}.png`.
+Follow the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
+and update attribution if changing to a different data source.
+
+Address search uses authenticated `POST /api/admin/map/search` with
+`{"query":"address or place"}`. Only explicit searches are forwarded, with a
+24-hour, 128-entry memory cache and at most one outbound lookup per second per
+backend process. The default [Photon public demo](https://github.com/komoot/photon#demo-server)
+is intended for very occasional searches during store setup, without an
+availability guarantee. Set `HRM_MAP_SEARCH_URL` to your own Photon-compatible
+endpoint for frequent use or a multi-worker deployment. Internet is required;
+search failures preserve the pin and manual selection remains available.
+
 The new employee signs in
 with that username and password, and can change the password under **Cá nhân**.
 Creation does not change the admin's current session. The list supports loading

@@ -31,7 +31,7 @@ def test_store_edit_moves_employees_without_changing_store_identity(api):
     claims = main.org.save_assignment('employee-1', 'employee', 'south', 'q7')
     users['employee-1'].custom_claims = {**claims, 'active': True}
     client.post('/api/admin/regions', headers=HEADERS, json={'code': 'NORTH', 'name': 'Miền Bắc'})
-    body = {'code': 'Q7', 'name': 'Điểm bán mới', 'address': 'Địa chỉ mới', 'region_id': 'north'}
+    body = {'code': 'Q7', 'name': 'Điểm bán mới', 'address': 'Địa chỉ mới', 'region_id': 'north', 'latitude': 10.729, 'longitude': 106.721}
     result = client.patch('/api/admin/stores/q7', headers=HEADERS, json=body)
     assert result.status_code == 200 and result.json()['id'] == 'q7'
     current = client.get('/api/me', headers={'Authorization': 'Bearer employee-1'}).json()
