@@ -25,7 +25,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Chụp hình ảnh để gửi báo cáo công việc.</string>
+	<string>Chụp ảnh báo cáo và xác thực khuôn mặt khi đăng ký, chấm công.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Kiểm tra vị trí tại điểm bán khi bạn thực hiện chấm công.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Chọn hình ảnh để gửi báo cáo công việc.</string>
 	<key>UILaunchStoryboardName</key>

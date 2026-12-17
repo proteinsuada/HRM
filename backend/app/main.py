@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from .firebase import firebase_app
 from . import organization as org
 from . import kpi
-from . import training, notifications, employee_requests, sales, payroll, reports, map_search
+from . import training, notifications, employee_requests, sales, payroll, reports, map_search, attendance
 
 app = FastAPI(title='HRM Employee Administration', lifespan=notifications.lifespan)
 app.add_middleware(
@@ -414,6 +414,7 @@ def delete_employee(uid: str, admin: Annotated[str, Depends(require_admin)]):
             auth.delete_user(uid, app=firebase_app())
         connection.execute('DELETE FROM assignments WHERE uid=%s', (uid,))
         connection.execute('DELETE FROM push_devices WHERE uid=%s', (uid,))
+        connection.execute('DELETE FROM face_enrollments WHERE uid=%s', (uid,))
     logger.info('employee_deleted actor=%s uid=%s', admin, uid)
     return {'deleted': True}
 
@@ -439,3 +440,4 @@ app.include_router(employee_requests.router_for(require_user))
 app.include_router(sales.router_for(require_user))
 app.include_router(payroll.router_for(require_user))
 app.include_router(reports.router_for(require_user))
+app.include_router(attendance.router_for(require_user))

@@ -9,6 +9,8 @@ import 'widgets/attendance_card.dart';
 import 'widgets/feature_style.dart';
 import '../../../core/access/user_session.dart';
 import '../../../app/app_routes.dart';
+import '../../attendance/views/attendance_view.dart';
+import '../../attendance/views/face_reviews_view.dart';
 
 abstract final class HomeSheets {
   static Future<void> _show(BuildContext context, String title, Widget child) =>
@@ -185,7 +187,20 @@ abstract final class HomeSheets {
   static Future<void> attendance(
     BuildContext context,
     HomeController controller,
-  ) {
+  ) async {
+    if (!controller.session.allowUserSwitch) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              controller.session.current.value?.role == UserRole.employee
+              ? const AttendanceView()
+              : const FaceReviewsView(),
+        ),
+      );
+      await controller.load();
+      return;
+    }
     controller.actionError.value = null;
     return _show(
       context,

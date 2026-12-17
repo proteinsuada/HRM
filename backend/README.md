@@ -1,5 +1,8 @@
 # HRM backend
 
+GPS and face attendance setup, operating rules, biometric backup and limitations:
+[Chấm công GPS và khuôn mặt](../mobile/docs/ATTENDANCE.md).
+
 Photo report workflow and combined database/image backup instructions:
 [Báo cáo hình ảnh](../mobile/docs/REPORTS.md).
 

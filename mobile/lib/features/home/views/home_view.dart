@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/access/user_session.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_state_view.dart';
@@ -301,10 +302,18 @@ class HomeView extends GetView<HomeController> {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 24),
-        AttendanceCard(
-          data: data,
-          onAttendance: () => HomeSheets.attendance(context, controller),
-        ),
+        if (controller.session.allowUserSwitch ||
+            controller.session.current.value!.role == UserRole.employee)
+          AttendanceCard(
+            data: data,
+            onAttendance: () => HomeSheets.attendance(context, controller),
+          )
+        else
+          OutlinedButton.icon(
+            onPressed: () => HomeSheets.attendance(context, controller),
+            icon: const Icon(Icons.face_outlined),
+            label: const Text('Xác minh khuôn mặt nhân viên'),
+          ),
         const SizedBox(height: 24),
         const SectionHeading(title: 'Tiện ích của bạn'),
         FeatureGrid(

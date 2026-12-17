@@ -40,12 +40,20 @@ def backup(destination=None):
                 raise RuntimeError('pg_dump failed. Check PostgreSQL availability, credentials and version.')
             with ZipFile(archive,'x',compression=ZIP_STORED) as output:
                 output.write(dump,'database.dump')
+                key_file=Path(os.getenv('HRM_BIOMETRIC_KEY_FILE',str(ROOT/'.runtime/biometric.key')))
+                has_biometrics=bool(connection.execute("SELECT to_regclass('face_enrollments') AS t").fetchone()['t'])
+                face_count=connection.execute('SELECT count(*) AS n FROM face_enrollments').fetchone()['n'] if has_biometrics else 0
+                if face_count and not key_file.is_file():
+                    raise RuntimeError('Cannot back up encrypted faces without the biometric vault key.')
+                if key_file.is_file():
+                    output.write(key_file,'biometrics/biometric.key')
                 for image in images:
                     # Only referenced images belong to this database snapshot.
                     # image_path also checks path traversal and configured root.
                     output.write(image_path(image['storage_key']),'report-images/'+image['storage_key'])
                 output.writestr('manifest.json',json.dumps({'format':1,'schema':schema_name(),
-                    'created_at':datetime.now(timezone.utc).isoformat(),'images':len(images)},indent=2))
+                    'created_at':datetime.now(timezone.utc).isoformat(),'images':len(images),
+                    'biometric_key_included':key_file.is_file()},indent=2))
         return archive
     except Exception:
         archive.unlink(missing_ok=True)

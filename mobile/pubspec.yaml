@@ -7,6 +7,7 @@ environment:
   sdk: ^3.10.1
 
 dependencies:
+  camera: 0.12.0+2
   cupertino_icons: ^1.0.9
   firebase_auth: ^7.0.1
   firebase_core: ^5.1.0
@@ -18,6 +19,7 @@ dependencies:
   flutter_map: 8.3.2
   flutter_web_plugins:
     sdk: flutter
+  geolocator: 14.1.2
   get: ^4.7.3
   http: ^1.7.0
   image_picker: ^1.2.3
